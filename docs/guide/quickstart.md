@@ -81,7 +81,7 @@ This one polls the server every 5 seconds from a second device or a POSIX host. 
 const char* kSsid = "YOUR_WIFI_SSID";
 const char* kPass = "YOUR_WIFI_PASSWORD";
 
-pulsecoap::Endpoint kServer = {{192, 168, 1, 42}, 5683};
+pulsecoap::Endpoint kServer;  // set in setup()
 
 WiFiUDP udp;
 pulsecoap::ArduinoUdpTransport transport(udp);
@@ -100,6 +100,11 @@ void setup() {
     Serial.begin(115200);
     WiFi.begin(kSsid, kPass);
     while (WiFi.status() != WL_CONNECTED) delay(250);
+
+    // Address of the ESP32 running Step 1
+    kServer.ip[0] = 192; kServer.ip[1] = 168; kServer.ip[2] = 1; kServer.ip[3] = 42;
+    kServer.port = 5683;
+
     client.begin();
 }
 

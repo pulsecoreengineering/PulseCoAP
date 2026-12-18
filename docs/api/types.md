@@ -28,7 +28,9 @@ Typical use:
 
 ```cpp
 // IPv4 device at 192.168.1.42, standard CoAP port
-pulsecoap::Endpoint sensor = {{192, 168, 1, 42}, 5683};
+pulsecoap::Endpoint sensor;
+sensor.ip[0] = 192; sensor.ip[1] = 168; sensor.ip[2] = 1; sensor.ip[3] = 42;
+sensor.port = 5683;
 
 // IPv6
 pulsecoap::Endpoint v6sensor;

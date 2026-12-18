@@ -48,7 +48,7 @@ void loop() {
 
 | Feature | Detail |
 |---|---|
-| Server | Resource registration with exact or URI-template paths (`/sensors/:id`); GET, PUT, POST, DELETE, FETCH, PATCH |
+| Server | Resource registration with exact or URI-template paths (`/sensors/:id`); GET, PUT, POST, DELETE |
 | Client | GET, PUT, POST, DELETE with confirmable retransmission; one callback per response |
 | Observe (RFC 7641) | Server `notify()` pushes updates to all subscribers; client `observe()` / `cancelObserve()` |
 | Separate responses | Handler sets `res.deferred = true`, saves `req.deferHandle`, calls `server.respond()` later |

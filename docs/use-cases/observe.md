@@ -193,7 +193,9 @@ The sketch runs server and client on one ESP32 over loopback. To split them:
 2. In the client sketch on Board B, replace `loopbackEp` with Board A's IP:
 
 ```cpp
-pulsecoap::Endpoint serverEp = {{192, 168, 1, 42}, 5683};
+pulsecoap::Endpoint serverEp;
+serverEp.ip[0] = 192; serverEp.ip[1] = 168; serverEp.ip[2] = 1; serverEp.ip[3] = 42;
+serverEp.port = 5683;
 client.observe(serverEp, "/temp", onTemp, nullptr);
 ```
 
