@@ -1,22 +1,22 @@
-- **Getting Started**
+- **Getting started**
   - [Home](/)
   - [Concepts](/guide/concepts.md)
-  - [Quick Start](/guide/quickstart.md)
+  - [Quick start](/guide/quickstart.md)
   - [Configuration](/guide/configuration.md)
-  - [Transports & Platforms](/guide/transports.md)
+  - [Transports & platforms](/guide/transports.md)
 
-- **API Reference**
+- **API reference**
   - [Server](/api/server.md)
   - [Client](/api/client.md)
-  - [Types & Constants](/api/types.md)
+  - [Types & constants](/api/types.md)
 
-- **Use Cases**
+- **Use cases**
   - [Overview](/use-cases/overview.md)
-  - [Sensor + LED Dashboard](/use-cases/sensor-dashboard.md)
-  - [Observe — Live Push](/use-cases/observe.md)
-  - [Deferred Response](/use-cases/deferred.md)
-  - [URI Templates](/use-cases/uri-templates.md)
-  - [Resource Discovery](/use-cases/discovery.md)
+  - [Sensor + LED dashboard](/use-cases/sensor-dashboard.md)
+  - [Observe: live push](/use-cases/observe.md)
+  - [Deferred response](/use-cases/deferred.md)
+  - [URI templates](/use-cases/uri-templates.md)
+  - [Resource discovery](/use-cases/discovery.md)
 
 - **Reference**
   - [FAQ](/guide/faq.md)

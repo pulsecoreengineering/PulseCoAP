@@ -10,7 +10,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 
 ---
 
-## [1.2.0] — 2026-12-18
+## [1.2.0] - 2026-12-18
 
 ### Added
 
@@ -19,52 +19,52 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 
 ---
 
-## [1.0.0] — 2025-01-15
+## [1.0.0] - 2025-01-15
 
 Initial public release.
 
 ### Added
 
 **Core protocol**
-- CoAP RFC 7252 — Confirmable, Non-confirmable, Acknowledgement, Reset message types
-- CoAP Observe RFC 7641 — server-side `notify()`, client-side `observe()` / `cancelObserve()`
-- Deferred (separate) responses RFC 7252 §5.2.2 — `res.deferred`, `req.deferHandle`, `server.respond()`
-- URI templates — `:name` segments in resource paths; `req.pathParam()` to extract matched values
-- Resource discovery RFC 6690 — `/.well-known/core` auto-registered at `server.begin()`; `server.setResourceType()`
-- Multicast discovery — `client.discover()` to `224.0.1.187:5683`; `client.allNodesEndpoint()`
+- CoAP RFC 7252: Confirmable, Non-confirmable, Acknowledgement and Reset message types
+- CoAP Observe, RFC 7641: server-side `notify()`, client-side `observe()` / `cancelObserve()`
+- Deferred (separate) responses, RFC 7252 §5.2.2: `res.deferred`, `req.deferHandle`, `server.respond()`
+- URI templates: `:name` segments in resource paths, with `req.pathParam()` to read the matched values
+- Resource discovery, RFC 6690: `/.well-known/core` registered automatically at `server.begin()`; `server.setResourceType()`
+- Multicast discovery: `client.discover()` to `224.0.1.187:5683`; `client.allNodesEndpoint()`
 
 **Server API**
-- `Server::addResource()` — path, method bitmask, handler, optional user context, observable flag
-- `Server::notify()` — NON and CON (dead-peer detection) variants
-- `Server::respond()` — deferred response delivery
-- `Server::observerCount()` — diagnostic observer count
-- `MethodMask` — `MethodGet`, `MethodPost`, `MethodPut`, `MethodDelete`
+- `Server::addResource()`: path, method bitmask, handler, optional user context, observable flag
+- `Server::notify()`: NON and CON (dead-peer detection) variants
+- `Server::respond()`: sends a deferred response
+- `Server::observerCount()`: observer count, for diagnostics
+- `MethodMask`: `MethodGet`, `MethodPost`, `MethodPut`, `MethodDelete`
 - `Request::pathParam()`, `Request::payload()`, `Request::payloadLength()`
 - `Response::setPayload()`, `Response::deferred`
 
 **Client API**
-- `Client::get()`, `put()`, `post()`, `del()` — CON and NON variants
+- `Client::get()`, `put()`, `post()`, `del()`, each in CON and NON variants
 - `Client::observe()`, `cancelObserve()`
-- `Client::discover()` — unicast and multicast overloads
-- `Client::setTimeoutHandler()` — global timeout callback
-- `TransactionPool` — shared in-flight CON tracker with retransmission
+- `Client::discover()`, with unicast and multicast overloads
+- `Client::setTimeoutHandler()`: one global timeout callback
+- `TransactionPool`: shared tracker for in-flight CON messages, with retransmission
 
 **Types**
-- `Code` enum — all RFC 7252 method codes (Get/Post/Put/Delete) and response codes (2.xx–5.xx)
-- `ContentFormat` — TextPlain, LinkFormat, Xml, OctetStream, Exi, Json, Cbor
-- `MessageType` — Confirmable, NonConfirmable, Acknowledgement, Reset
-- `Endpoint` — IPv4 and IPv6 (RFC 4291) address + port; `==` / `!=` comparison
-- `OptionNumber` — IfMatch, UriHost, ETag, Observe, UriPort, UriPath, ContentFormat, MaxAge, UriQuery, Block1, Block2
+- `Code` enum: all RFC 7252 method codes (Get/Post/Put/Delete) and response codes (2.xx–5.xx)
+- `ContentFormat`: TextPlain, LinkFormat, Xml, OctetStream, Exi, Json, Cbor
+- `MessageType`: Confirmable, NonConfirmable, Acknowledgement, Reset
+- `Endpoint`: IPv4 and IPv6 (RFC 4291) address plus port; `==` / `!=` comparison
+- `OptionNumber`: IfMatch, UriHost, ETag, Observe, UriPort, UriPath, ContentFormat, MaxAge, UriQuery, Block1, Block2
 
 **Transports**
-- `ArduinoUdpTransport` — wraps any `UDP&`-derived Arduino class (WiFiUDP, EthernetUDP)
-- `PosixUdpTransport` — dual-stack `AF_INET6` socket; `joinMulticastGroup()`; `setMulticastOutboundInterface()`; `localPort()`
-- `LwIpUdpTransport` — bare-metal lwIP 2.x, dual-stack when `LWIP_IPV6=1`, configurable RX ring (`PULSECOAP_LWIP_RX_SLOTS`)
-- `DtlsTransport` — mbedTLS DTLS 1.2 PSK; `addPsk()` (server); `setClientPsk()` (client); requires `PULSECOAP_ENABLE_DTLS 1`
+- `ArduinoUdpTransport`: wraps any `UDP&`-derived Arduino class (WiFiUDP, EthernetUDP)
+- `PosixUdpTransport`: dual-stack `AF_INET6` socket; `joinMulticastGroup()`; `setMulticastOutboundInterface()`; `localPort()`
+- `LwIpUdpTransport`: bare-metal lwIP 2.x, dual-stack when `LWIP_IPV6=1`, configurable RX ring (`PULSECOAP_LWIP_RX_SLOTS`)
+- `DtlsTransport`: mbedTLS DTLS 1.2 PSK; `addPsk()` (server); `setClientPsk()` (client); requires `PULSECOAP_ENABLE_DTLS 1`
 
 **Optional modules**
-- Block-wise transfer RFC 7959 — Block1 (upload) and Block2 (download); requires `PULSECOAP_ENABLE_BLOCKWISE 1`
-- DTLS 1.2 PSK — mbedTLS 2.x/3.x; requires `PULSECOAP_ENABLE_DTLS 1`
+- Block-wise transfer, RFC 7959: Block1 (upload) and Block2 (download); requires `PULSECOAP_ENABLE_BLOCKWISE 1`
+- DTLS 1.2 PSK: mbedTLS 2.x/3.x; requires `PULSECOAP_ENABLE_DTLS 1`
 
 **Configuration macros**
 - Message sizing: `PULSECOAP_MAX_MSG_SIZE`, `PULSECOAP_MAX_OPTIONS`, `PULSECOAP_MAX_TOKEN_LEN`
@@ -76,19 +76,19 @@ Initial public release.
 - DTLS: `PULSECOAP_DTLS_MAX_SESSIONS`, `PULSECOAP_DTLS_HANDSHAKE_TIMEOUT_MS`, `PULSECOAP_DTLS_SESSION_TIMEOUT_MS`
 
 **Examples**
-- `BasicServer` — GET `/sensors/temp`, observable resource
-- `BasicClient` — periodic GET with timeout handler
-- `ObserveClient` — subscribe and receive push notifications
-- `DeferredResponse` — slow-sensor handler with deferred reply
-- `URITemplates` — parameterized paths with loopback
-- `ResourceDiscovery` — `/.well-known/core` + resource types
-- `MultiObserve` — three simultaneous subscriptions, independent cancellation
+- `BasicServer`: GET `/sensors/temp`, observable resource
+- `BasicClient`: periodic GET with timeout handler
+- `ObserveClient`: subscribes and receives push notifications
+- `DeferredResponse`: slow-sensor handler with a deferred reply
+- `URITemplates`: parameterized paths with loopback
+- `ResourceDiscovery`: `/.well-known/core` plus resource types
+- `MultiObserve`: three simultaneous subscriptions, cancelled independently
 
 **Documentation**
-- Docsify-powered docs site (`docs/`)
-- Getting Started: Concepts, Quick Start, Configuration, Transports & Platforms
-- API Reference: Server, Client, Types & Constants
-- Use Cases: Sensor Dashboard, Observe, Deferred Response, URI Templates, Resource Discovery
+- Docsify docs site (`docs/`)
+- Getting started: Concepts, Quick start, Configuration, Transports & platforms
+- API reference: Server, Client, Types & constants
+- Use cases: Sensor dashboard, Observe, Deferred response, URI templates, Resource discovery
 - Reference: FAQ, Changelog
 
 ---

@@ -11,7 +11,7 @@ using namespace pulsecoap;
 using ResourceHandler = void (*)(const Request& req, Response& res, void* userContext);
 ```
 
-Called when a request matches a registered resource. Set fields on `res` to build the reply. `userContext` is whatever pointer you passed to `addResource()`.
+Called when a request matches a registered resource. Set fields on `res` to build the reply. `userContext` is the pointer you passed to `addResource()`.
 
 ---
 
@@ -23,7 +23,7 @@ Called when a request matches a registered resource. Set fields on `res` to buil
 explicit Server(Transport& transport);
 ```
 
-Pass a concrete transport (e.g. `ArduinoUdpTransport`, `PosixUdpTransport`). The transport must outlive the `Server`.
+Pass a concrete transport such as `ArduinoUdpTransport` or `PosixUdpTransport`. The transport must outlive the `Server`.
 
 ---
 
@@ -35,7 +35,7 @@ bool begin(uint16_t localPort = 5683);
 
 Binds the transport to `localPort` and auto-registers `/.well-known/core` (RFC 6690). Returns `false` if the port cannot be bound.
 
-Call once in `setup()`, after all `addResource()` calls.
+Call it once in `setup()`, after all `addResource()` calls.
 
 ---
 
@@ -51,20 +51,17 @@ bool addResource(const char* path,
 
 Registers a resource. Returns `false` when the resource table is full (`PULSECOAP_MAX_RESOURCES`).
 
-**Parameters:**
+Parameters:
 
 | Parameter | Description |
 |---|---|
-| `path` | URI path starting with `/`. Must remain valid for the life of the `Server` — pass a string literal or a static buffer; it is not copied. Supports URI templates: a `:name` segment matches any single path segment (e.g. `/sensors/:id`). |
+| `path` | URI path starting with `/`. It is not copied, so it must stay valid for the life of the `Server`: pass a string literal or a static buffer. Supports URI templates: a `:name` segment matches any single path segment (e.g. `/sensors/:id`). |
 | `methods` | Bitmask of accepted methods: `MethodGet`, `MethodPost`, `MethodPut`, `MethodDelete` (combine with `|`). Requests with a method not in the mask receive 4.05 Method Not Allowed. |
 | `handler` | Called synchronously inside `poll()` when a matching request arrives. |
 | `userContext` | Passed through to `handler` unchanged. May be `nullptr`. |
-| `observable` | Set `true` to allow clients to register Observe subscriptions. Required before `notify()` on this path will do anything. |
+| `observable` | Set `true` to let clients register Observe subscriptions. Without it, `notify()` on this path does nothing. |
 
-**Rules:**
-- Add all resources **before** calling `begin()`.
-- Exact paths take priority over URI templates when both could match.
-- `path` is stored by pointer, not copied. Passing a stack-allocated buffer is a bug.
+Add all resources before you call `begin()`. When an exact path and a URI template could both match, the exact path wins. `path` is stored by pointer and not copied, so passing a stack-allocated buffer is a bug.
 
 ---
 
@@ -74,11 +71,11 @@ Registers a resource. Returns `false` when the resource table is full (`PULSECOA
 bool setResourceType(const char* path, const char* rt);
 ```
 
-Attaches a CoRE Link Format `rt=` (resource-type) attribute to a previously registered resource. Stored by pointer — the caller keeps `rt` alive.
+Attaches a CoRE Link Format `rt=` (resource-type) attribute to a resource you already registered. It is stored by pointer, so the caller keeps `rt` alive.
 
 Returns `false` if `path` is not found. Call after `addResource()`, before the first `poll()`.
 
-The `rt=` value appears in the `/.well-known/core` response:
+The `rt=` value shows up in the `/.well-known/core` response:
 
 ```
 </sensors/temp>;obs;rt="temperature"
@@ -92,14 +89,14 @@ The `rt=` value appears in the `/.well-known/core` response:
 void poll(uint32_t nowMs);
 ```
 
-The main scheduler tick. Call every `loop()` iteration.
+The main scheduler tick. Call it on every `loop()` iteration.
 
-On each tick:
-1. Calls `transport.receive()` — processes any waiting request, dispatches it to the matching handler, sends the piggybacked response (or empty ACK for deferred).
+Each tick does three things:
+1. Calls `transport.receive()`, processes any waiting request, dispatches it to the matching handler and sends the piggybacked response (or an empty ACK if the response is deferred).
 2. Drives retransmission of any in-flight separate-response CON messages.
-3. Checks for RST messages that signal a dead Observe observer (removes the subscriber).
+3. Checks for RST messages that mean an Observe observer is gone, and removes that subscriber.
 
-Pass `millis()` on Arduino or an equivalent monotonic millisecond counter. The counter may roll over — PulseCoAP uses subtraction for all time comparisons.
+Pass `millis()` on Arduino or another monotonic millisecond counter. The counter may roll over; PulseCoAP compares times by subtraction, so that is safe.
 
 ---
 
@@ -114,13 +111,13 @@ bool notify(const char* path,
 
 Pushes `payload` to every client currently observing `path`.
 
-Returns `false` if the resource is not registered or not marked `observable`. Returns `true` (and does nothing) if the resource has zero observers — this is not an error.
+Returns `false` if the resource is not registered or not marked `observable`. If the resource has zero observers it does nothing and returns `true`, since that is not an error.
 
-**`confirmable`:**
-- `false` (default): NON notification — fire-and-forget, no retransmission.
-- `true`: CON notification — retransmitted per the transaction pool. If a peer never ACKs after `PULSECOAP_MAX_RETRANSMIT` retries, it is silently removed from the observer list. Send CON notifications periodically to detect and clean up stale registrations (RFC 7641 §4.5).
+`confirmable` picks the notification type:
+- `false` (default) sends a NON notification. It is fire-and-forget and never retransmitted.
+- `true` sends a CON notification, retransmitted through the transaction pool. A peer that never ACKs after `PULSECOAP_MAX_RETRANSMIT` retries is quietly removed from the observer list. Send a CON notification every so often to find and clear stale registrations (RFC 7641 §4.5).
 
-Convenience overload for plain text:
+There is an overload for plain text:
 
 ```cpp
 bool notify(const char* path, const char* text,
@@ -142,11 +139,11 @@ bool respond(DeferHandle handle, Code code, const char* text,
              ContentFormat contentFormat = ContentFormat::TextPlain);
 ```
 
-Sends the deferred response for a handler that set `res.deferred = true`. `handle` comes from `req.deferHandle` inside the handler.
+Sends the deferred response for a handler that set `res.deferred = true`. Get `handle` from `req.deferHandle` inside the handler.
 
-Returns `false` if `handle` is invalid or has already been consumed.
+Returns `false` if `handle` is invalid or was already used.
 
-The response type (CON or NON) matches the original request — a CON request gets a CON separate response that is retransmitted until ACK'd.
+The response type (CON or NON) matches the original request. A CON request gets a CON separate response, retransmitted until ACK'd.
 
 ---
 
@@ -156,13 +153,13 @@ The response type (CON or NON) matches the original request — a CON request ge
 uint8_t observerCount() const;
 ```
 
-Returns the total number of active Observe subscriptions across all resources. Useful for diagnostics and for deciding whether to send CON or NON notifications.
+Returns the number of active Observe subscriptions across all resources. Use it for diagnostics or to decide between CON and NON notifications.
 
 ---
 
 ## Request
 
-Passed to a `ResourceHandler` by const reference. Do not store a pointer to it — it is only valid for the duration of the handler call.
+Passed to a `ResourceHandler` by const reference. Don't keep a pointer to it; it is only valid during the handler call.
 
 ```cpp
 struct Request {
@@ -194,13 +191,13 @@ const uint8_t* payload()       const;
 size_t         payloadLength() const;
 ```
 
-Returns the effective request payload. When block-wise transfer is enabled and this is the final block of a Block1 upload, these return the fully reassembled body. For plain requests, they return `message->payload()` / `message->payloadLength()`.
+Return the request payload. With block-wise transfer on, for the final block of a Block1 upload, they return the whole reassembled body. For a plain request they return `message->payload()` / `message->payloadLength()`.
 
 ---
 
 ## Response
 
-Filled by the `ResourceHandler`. The server reads it after the handler returns and sends the reply.
+The `ResourceHandler` fills this in. The server reads it after the handler returns and sends the reply.
 
 ```cpp
 struct Response {
@@ -221,7 +218,7 @@ void setPayload(const char* text);     // convenience: sets length via strlen()
 
 ### `res.deferred`
 
-Set `true` to send a deferred (separate) response. The server immediately sends an empty ACK to stop client retransmission. Save `req.deferHandle` and call `server.respond(handle, ...)` later.
+Set it to `true` to send a deferred (separate) response. The server sends an empty ACK at once so the client stops retransmitting. Save `req.deferHandle` and call `server.respond(handle, ...)` later.
 
 ```cpp
 void handleSlowSensor(const Request& req, Response& res, void*) {
@@ -250,7 +247,7 @@ enum MethodMask : uint8_t {
 };
 ```
 
-Combine with `|` to accept multiple methods:
+Combine values with `|` to accept more than one method:
 
 ```cpp
 server.addResource("/sensors/led",
@@ -267,4 +264,4 @@ using DeferHandle = uint8_t;
 static constexpr DeferHandle kInvalidDeferHandle = 0xFF;
 ```
 
-Opaque handle identifying a deferred request slot. Store `req.deferHandle` inside the handler and pass it to `server.respond()` when the work is complete. Handles are valid only until `server.respond()` consumes them. Check against `kInvalidDeferHandle` to detect an uninitialized handle.
+An opaque handle for a deferred request slot. Store `req.deferHandle` inside the handler and pass it to `server.respond()` when the work is done. A handle stops being valid once `server.respond()` has used it. Compare with `kInvalidDeferHandle` to spot an uninitialized handle.
