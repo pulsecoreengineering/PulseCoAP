@@ -350,6 +350,219 @@ static void test_block2_non_confirmable_get() {
     report("test_block2_non_confirmable_get");
 }
 
+
+// ---------------------------------------------------------------------------
+// Streamed Block2 via Client::getBlockwise() (issue #10)
+// ---------------------------------------------------------------------------
+
+struct StreamCapture {
+    int         blockCalls    = 0;
+    int         completeCalls = 0;
+    int         stopAfter     = -1;      // return false on this block count
+    bool        orderOk       = true;    // offsets/nums contiguous
+    uint32_t    expectedOffset = 0;
+    uint32_t    lastNum       = 0;
+    bool        lastMore      = true;
+    size_t      maxBlockLen   = 0;
+    std::string body;
+    Code        completeCode  = Code::Empty;
+    size_t      completeLen   = 0;
+    bool        completePayloadNull = false;
+    std::string completePayload;
+};
+
+static bool onStreamBlock(const ClientBlock& b, void* ctx) {
+    auto* cap = static_cast<StreamCapture*>(ctx);
+    if (b.offset != cap->expectedOffset || b.num != static_cast<uint32_t>(cap->blockCalls))
+        cap->orderOk = false;
+    cap->blockCalls++;
+    cap->expectedOffset += static_cast<uint32_t>(b.length);
+    cap->lastNum  = b.num;
+    cap->lastMore = b.more;
+    if (b.length > cap->maxBlockLen) cap->maxBlockLen = b.length;
+    cap->body.append(reinterpret_cast<const char*>(b.data), b.length);
+    return cap->stopAfter < 0 || cap->blockCalls < cap->stopAfter;
+}
+
+static void onStreamComplete(const ClientResponse& res, void* ctx) {
+    auto* cap = static_cast<StreamCapture*>(ctx);
+    cap->completeCalls++;
+    cap->completeCode = res.code;
+    cap->completeLen  = res.payloadLength;
+    cap->completePayloadNull = (res.payload == nullptr);
+    if (res.payload && res.payloadLength > 0)
+        cap->completePayload.assign(reinterpret_cast<const char*>(res.payload), res.payloadLength);
+}
+
+static bool bodyMatches(const std::string& got, const uint8_t* want, size_t len) {
+    return got.size() == len && memcmp(got.data(), want, len) == 0;
+}
+
+static void test_stream_block2_delivers_each_block() {
+    fillPattern(g_largeBody.data, g_largeBody.LEN);
+
+    Fixture f;
+    f.server.addResource("/fw", MethodGet, handleLargeGet, &g_largeBody);
+
+    StreamCapture cap;
+    CHECK(f.client.getBlockwise(serverEp(), "/fw", onStreamBlock, onStreamComplete, &cap));
+    for (int i = 0; i < 12; ++i) f.tick(static_cast<uint32_t>(i * 10));
+
+    // 200 bytes at 64-byte blocks: 64 + 64 + 64 + 8.
+    CHECK(cap.blockCalls == 4);
+    CHECK(cap.orderOk);
+    CHECK(cap.maxBlockLen == 64);
+    CHECK(cap.lastNum == 3);
+    CHECK(cap.lastMore == false);
+    CHECK(bodyMatches(cap.body, g_largeBody.data, LargeBody::LEN));
+    CHECK(cap.completeCalls == 1);
+    CHECK(cap.completeCode == Code::Content);
+    CHECK(cap.completeLen == LargeBody::LEN);
+    CHECK(cap.completePayloadNull);
+
+    report("test_stream_block2_delivers_each_block");
+}
+
+// A body several times larger than PULSECOAP_BLOCK2_MAX_BODY (1024 here)
+// streams through intact, because nothing is reassembled.
+static const size_t kHugeLen = 5000;
+static uint8_t g_huge[kHugeLen];
+
+static void handleHugeGet(const Request&, Response& res, void*) {
+    res.code = Code::Content;
+    res.contentFormat = ContentFormat::OctetStream;
+    res.setPayload(g_huge, kHugeLen);
+}
+
+static void test_stream_block2_larger_than_reassembly_buffer() {
+    for (size_t i = 0; i < kHugeLen; ++i) g_huge[i] = static_cast<uint8_t>(i * 7 + 3);
+
+    Fixture f;
+    f.server.addResource("/big", MethodGet, handleHugeGet);
+
+    StreamCapture cap;
+    CHECK(f.client.getBlockwise(serverEp(), "/big", onStreamBlock, onStreamComplete, &cap));
+    for (int i = 0; i < 200; ++i) f.tick(static_cast<uint32_t>(i * 10));
+
+    CHECK(cap.blockCalls == 79); // ceil(5000 / 64)
+    CHECK(cap.orderOk);
+    CHECK(bodyMatches(cap.body, g_huge, kHugeLen));
+    CHECK(cap.completeCalls == 1);
+    CHECK(cap.completeLen == kHugeLen);
+
+    report("test_stream_block2_larger_than_reassembly_buffer");
+}
+
+static void test_stream_block2_small_body_single_block() {
+    Fixture f;
+    f.server.addResource("/tiny", MethodGet, handleSmallGet);
+
+    StreamCapture cap;
+    CHECK(f.client.getBlockwise(serverEp(), "/tiny", onStreamBlock, onStreamComplete, &cap));
+    for (int i = 0; i < 6; ++i) f.tick(static_cast<uint32_t>(i * 10));
+
+    CHECK(cap.blockCalls == 1);
+    CHECK(cap.lastMore == false);
+    CHECK(cap.body == "hello");
+    CHECK(cap.completeCalls == 1);
+    CHECK(cap.completeLen == 5);
+
+    report("test_stream_block2_small_body_single_block");
+}
+
+static void test_stream_block2_callback_can_stop() {
+    fillPattern(g_largeBody.data, g_largeBody.LEN);
+
+    Fixture f;
+    f.server.addResource("/fw", MethodGet, handleLargeGet, &g_largeBody);
+
+    StreamCapture cap;
+    cap.stopAfter = 2; // e.g. a flash write failed on the second block
+    CHECK(f.client.getBlockwise(serverEp(), "/fw", onStreamBlock, onStreamComplete, &cap));
+    for (int i = 0; i < 12; ++i) f.tick(static_cast<uint32_t>(i * 10));
+
+    CHECK(cap.blockCalls == 2);
+    CHECK(cap.completeCalls == 0);
+    CHECK(!f.serverTx.hasPending()); // no request for block 2 went out
+
+    // The slot was freed: a new transfer on the same client still works.
+    StreamCapture again;
+    CHECK(f.client.getBlockwise(serverEp(), "/fw", onStreamBlock, onStreamComplete, &again));
+    for (int i = 0; i < 12; ++i) f.tick(static_cast<uint32_t>(200 + i * 10));
+    CHECK(again.blockCalls == 4);
+    CHECK(again.completeCalls == 1);
+
+    report("test_stream_block2_callback_can_stop");
+}
+
+static void test_stream_block2_error_goes_to_complete() {
+    Fixture f;
+
+    StreamCapture cap;
+    CHECK(f.client.getBlockwise(serverEp(), "/missing", onStreamBlock, onStreamComplete, &cap));
+    for (int i = 0; i < 6; ++i) f.tick(static_cast<uint32_t>(i * 10));
+
+    CHECK(cap.blockCalls == 0);
+    CHECK(cap.completeCalls == 1);
+    CHECK(cap.completeCode == Code::NotFound);
+
+    report("test_stream_block2_error_goes_to_complete");
+}
+
+static void test_stream_block2_ignores_duplicate_block() {
+    fillPattern(g_largeBody.data, g_largeBody.LEN);
+
+    Fixture f;
+    f.server.addResource("/fw", MethodGet, handleLargeGet, &g_largeBody);
+
+    StreamCapture cap;
+    CHECK(f.client.getBlockwise(serverEp(), "/fw", onStreamBlock, onStreamComplete, &cap));
+
+    // Let the server answer block 0, keep a copy, deliver it, then deliver
+    // the copy again as a late duplicate.
+    f.server.poll(0);
+    uint8_t dup[PULSECOAP_MAX_MSG_SIZE];
+    Endpoint dupFrom;
+    size_t dupLen = f.clientTx.peek(dup, sizeof(dup), dupFrom);
+    CHECK(dupLen > 0);
+    f.client.poll(0);
+    f.clientTx.injectPacket(dup, dupLen, dupFrom);
+
+    for (int i = 1; i < 14; ++i) f.tick(static_cast<uint32_t>(i * 10));
+
+    CHECK(cap.blockCalls == 4);
+    CHECK(cap.orderOk);
+    CHECK(bodyMatches(cap.body, g_largeBody.data, LargeBody::LEN));
+    CHECK(cap.completeCalls == 1);
+
+    report("test_stream_block2_ignores_duplicate_block");
+}
+
+static void test_stream_block2_requests_preferred_size() {
+    // The first request must carry Block2 NUM=0 with our SZX so a server
+    // with a larger default still sends blocks that fit our buffers.
+    fillPattern(g_largeBody.data, g_largeBody.LEN);
+
+    Fixture f;
+    f.server.addResource("/fw", MethodGet, handleLargeGet, &g_largeBody);
+
+    StreamCapture cap;
+    CHECK(f.client.getBlockwise(serverEp(), "/fw", onStreamBlock, onStreamComplete, &cap));
+
+    uint8_t raw[PULSECOAP_MAX_MSG_SIZE];
+    Endpoint from;
+    size_t n = f.serverTx.peek(raw, sizeof(raw), from);
+    Message req;
+    CHECK(n > 0 && req.decode(raw, n) == DecodeError::None);
+    const Option* b2 = req.findOption(static_cast<uint16_t>(OptionNumber::Block2));
+    CHECK(b2 != nullptr);
+    BlockOption bo;
+    CHECK(b2 && BlockOption::fromOption(*b2, bo));
+    CHECK(bo.num == 0 && bo.szx == PULSECOAP_BLOCK_SZX);
+
+    report("test_stream_block2_requests_preferred_size");
+}
+
 // ---------------------------------------------------------------------------
 // main
 // ---------------------------------------------------------------------------
@@ -364,6 +577,13 @@ int main() {
     test_block1_small_put_no_fragmentation();
     test_block1_upload_too_large_rejected();
     test_block2_non_confirmable_get();
+    test_stream_block2_delivers_each_block();
+    test_stream_block2_larger_than_reassembly_buffer();
+    test_stream_block2_small_body_single_block();
+    test_stream_block2_callback_can_stop();
+    test_stream_block2_error_goes_to_complete();
+    test_stream_block2_ignores_duplicate_block();
+    test_stream_block2_requests_preferred_size();
 
     printf("\n%d checks, %d failure(s).\n", g_checks, g_failures);
     return g_failures ? 1 : 0;

@@ -185,14 +185,14 @@ No Arduino toolchain needed — all suites compile and run on a host `g++` or `c
 PULSECOAP_SRC=src bash test/run_tests.sh
 ```
 
-392 checks across 8 suites. DTLS is covered by the Arduino examples (mbedTLS isn't available on the host):
+437 checks across 8 suites. DTLS is covered by the Arduino examples (mbedTLS isn't available on the host):
 
 | Suite | Checks | What it covers |
 |-------|--------|----------------|
 | `test_message_codec` | 46 | RFC 7252 encode/decode, malformed-input rejection |
 | `test_transaction_pool` | 28 | Backoff, jitter, wraparound-safe timing |
 | `test_client_server_integration` | 125 | GET, PUT, Observe, deferred responses, RST handling |
-| `test_blockwise` | 29 | Block1 upload, Block2 fragmentation + reassembly |
+| `test_blockwise` | 74 | Block1 upload, Block2 fragmentation + reassembly, streamed Block2 (`getBlockwise`) |
 | `test_path_templates` | 38 | URI template matching, exact-path priority |
 | `test_multi_observe` | 35 | Multiple simultaneous observes, independent cancel |
 | `test_posix_transport` | 50* | Real OS loopback sockets, GET, Observe, IPv6 |

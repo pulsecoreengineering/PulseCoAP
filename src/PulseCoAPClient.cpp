@@ -14,6 +14,13 @@ int Client::allocatePending() {
         if (!pending_[i].active) {
             pending_[i] = PendingRequest();
             pending_[i].active = true;
+#if PULSECOAP_ENABLE_BLOCKWISE
+            // A slot freed by a timeout or RST can still hold block-wise
+            // state from its last transfer; start clean.
+            block1up_[i].active   = false;
+            block2recv_[i].active = false;
+            blockHandlers_[i]     = nullptr;
+#endif
             return i;
         }
     }
@@ -35,7 +42,11 @@ uint8_t Client::nextToken() {
 bool Client::sendRequest(const Endpoint& server, const char* path, Code method,
                           const uint8_t* payload, size_t payloadLength, ContentFormat contentFormat,
                           bool confirmable, bool observeRegister, bool observeDeregister,
-                          ResponseHandler onResponse, void* userContext, bool markObserving) {
+                          ResponseHandler onResponse, void* userContext, bool markObserving,
+                          bool block2Early, int* slotOut) {
+#if !PULSECOAP_ENABLE_BLOCKWISE
+    (void)block2Early;
+#endif
     int slot = allocatePending();
     if (slot < 0) return false;
 
@@ -64,6 +75,15 @@ bool Client::sendRequest(const Endpoint& server, const char* path, Code method,
                            static_cast<uint32_t>(contentFormat));
         req.setPayload(payload, payloadLength);
     }
+
+#if PULSECOAP_ENABLE_BLOCKWISE
+    // Early Block2 size negotiation (RFC 7959 §2.4): ask for block 0 at our
+    // preferred size. Block2(23) comes after Content-Format(12).
+    if (block2Early) {
+        req.addOptionUint(static_cast<uint16_t>(OptionNumber::Block2),
+                          BlockOption::toOptionValue(0, false, PULSECOAP_BLOCK_SZX));
+    }
+#endif
 
     uint8_t buf[PULSECOAP_MAX_MSG_SIZE];
     size_t len = req.encode(buf, sizeof(buf));
@@ -108,6 +128,7 @@ bool Client::sendRequest(const Endpoint& server, const char* path, Code method,
             block2recv_[slot].path[0] = '\0';
     }
 #endif
+    if (slotOut) *slotOut = slot;
     return true;
 }
 
@@ -173,6 +194,127 @@ bool Client::sendBlock2Request(int slot) {
 
     transactions_.start(recv.server, req.messageId(), p.token, p.tokenLen, buf, len, lastNowMs_);
     return true;
+}
+
+bool Client::getBlockwise(const Endpoint& server, const char* path,
+                           BlockHandler onBlock, ResponseHandler onComplete,
+                           void* userContext) {
+    if (!onBlock) return false;
+    int slot = -1;
+    if (!sendRequest(server, path, Code::Get, nullptr, 0, ContentFormat::TextPlain,
+                      /*confirmable=*/true, false, false, onComplete, userContext,
+                      false, /*block2Early=*/true, &slot)) {
+        return false;
+    }
+    // Safe to set after sending: responses are only handled in poll().
+    blockHandlers_[slot] = onBlock;
+    return true;
+}
+
+void Client::endStream(int slot) {
+    block2recv_[slot].active = false;
+    blockHandlers_[slot]     = nullptr;
+    pending_[slot].active    = false;
+}
+
+void Client::handleStreamedResponse(int slot, const Message& msg, const Endpoint& from) {
+    PendingRequest&  p    = pending_[slot];
+    Block2RecvState& recv = block2recv_[slot];
+
+    const Option* cf = msg.findOption(static_cast<uint16_t>(OptionNumber::ContentFormat));
+    ContentFormat fmt = cf ? static_cast<ContentFormat>(Message::optionAsUint(*cf))
+                           : ContentFormat::TextPlain;
+
+    // Only 2.xx bodies are streamed. An error (4.04, 5.03, ...) ends the
+    // transfer and goes to onComplete with the server's diagnostic payload,
+    // so it is never mistaken for content (or written to flash).
+    if (codeClass(static_cast<uint8_t>(msg.code())) != 2) {
+        ResponseHandler onComplete = p.onResponse;
+        void* ctx = p.userContext;
+        endStream(slot);
+        if (onComplete) {
+            ClientResponse res;
+            res.code          = msg.code();
+            res.payload       = msg.payload();
+            res.payloadLength = msg.payloadLength();
+            res.contentFormat = fmt;
+            onComplete(res, ctx);
+        }
+        return;
+    }
+
+    // No Block2 option means the whole body fit in one response:
+    // treat it as block 0 with no more to follow.
+    BlockOption b2;
+    b2.num = 0;
+    b2.m   = false;
+    const Option* b2opt = msg.findOption(static_cast<uint16_t>(OptionNumber::Block2));
+    if (b2opt && !BlockOption::fromOption(*b2opt, b2)) {
+        // Malformed Block2 from the server: give up, as for a failed upload.
+        void* ctx = p.userContext;
+        endStream(slot);
+        if (onTimeout_) onTimeout_(ctx);
+        return;
+    }
+
+    if (!recv.active) {
+        recv.active        = true;
+        recv.nextNum       = 0;
+        recv.assembledLen  = 0;   // used as the running byte offset
+        recv.szx           = b2opt ? b2.szx : static_cast<uint8_t>(PULSECOAP_BLOCK_SZX);
+        recv.server        = from;
+        recv.contentFormat = fmt;
+    }
+
+    // A late duplicate of a block already handed over: ignore it.
+    if (b2.num < recv.nextNum) return;
+
+    // A block we did not ask for: ask again for the one we need.
+    if (b2.num > recv.nextNum) {
+        if (!sendBlock2Request(slot)) {
+            void* ctx = p.userContext;
+            endStream(slot);
+            if (onTimeout_) onTimeout_(ctx);
+        }
+        return;
+    }
+
+    ClientBlock blk;
+    blk.code          = msg.code();
+    blk.num           = b2.num;
+    blk.offset        = recv.assembledLen;
+    blk.data          = msg.payload();
+    blk.length        = msg.payloadLength();
+    blk.more          = b2.m;
+    blk.contentFormat = recv.contentFormat;
+
+    recv.nextNum++;
+    recv.assembledLen += static_cast<uint32_t>(blk.length);
+
+    if (!blockHandlers_[slot](blk, p.userContext)) {
+        endStream(slot); // caller stopped the transfer
+        return;
+    }
+
+    if (blk.more) {
+        if (!sendBlock2Request(slot)) {
+            void* ctx = p.userContext;
+            endStream(slot);
+            if (onTimeout_) onTimeout_(ctx);
+        }
+        return;
+    }
+
+    // Last block delivered.
+    ResponseHandler onComplete = p.onResponse;
+    void* ctx = p.userContext;
+    ClientResponse res;
+    res.code          = blk.code;
+    res.payload       = nullptr;
+    res.payloadLength = recv.assembledLen;
+    res.contentFormat = recv.contentFormat;
+    endStream(slot); // free first so onComplete may start a new request
+    if (onComplete) onComplete(res, ctx);
 }
 
 #endif // PULSECOAP_ENABLE_BLOCKWISE
@@ -450,6 +592,12 @@ void Client::poll(uint32_t nowMs) {
                         if (block1up_[slot].active) {
                             block1up_[slot].active = false;
                             // Fall through to fire onResponse normally.
+                        }
+
+                        // --- Block2 streamed via getBlockwise() ---
+                        if (blockHandlers_[slot]) {
+                            handleStreamedResponse(slot, msg, from);
+                            goto next_poll;
                         }
 
                         // --- Block2: server fragmented the response ---

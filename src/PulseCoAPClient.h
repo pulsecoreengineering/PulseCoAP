@@ -39,6 +39,24 @@ using DiscoverHandler = void (*)(const Endpoint& server,
                                   const uint8_t* linkFormat, size_t length,
                                   void* userContext);
 
+#if PULSECOAP_ENABLE_BLOCKWISE
+// One block of a streamed Block2 download (see Client::getBlockwise()).
+struct ClientBlock {
+    Code           code;          // response code of this block (always 2.xx)
+    uint32_t       num;           // Block2 NUM: 0, 1, 2, ...
+    uint32_t       offset;        // byte offset of `data` within the full body
+    const uint8_t* data;          // this block's bytes; valid only during the callback
+    size_t         length;        // byte length of `data`
+    bool           more;          // true while more blocks follow, false on the last one
+    ContentFormat  contentFormat;
+};
+
+// Fires once per block, in order and without duplicates. Return true to
+// fetch the next block, false to stop the transfer (no further callbacks,
+// onComplete does not fire).
+using BlockHandler = bool (*)(const ClientBlock& block, void* userContext);
+#endif
+
 class Client {
 public:
     Client(Transport& transport, TransactionPool& transactions)
@@ -57,6 +75,31 @@ public:
                bool confirmable = true);
     bool del(const Endpoint& server, const char* path, ResponseHandler onResponse,
               void* userContext = nullptr, bool confirmable = true);
+
+#if PULSECOAP_ENABLE_BLOCKWISE
+    // Streamed Block2 GET (RFC 7959). Instead of reassembling the whole body
+    // in the PULSECOAP_BLOCK2_MAX_BODY buffer, each block is handed to
+    // `onBlock` as soon as it arrives, so a body of any size (for example a
+    // firmware image written straight to flash) can be fetched with only one
+    // datagram of RAM. The next block is requested only after `onBlock`
+    // returns true, so slow work such as a flash erase/write can run inside
+    // the callback.
+    //
+    // The first request asks for PULSECOAP_BLOCK_SZX-sized blocks (early
+    // negotiation, RFC 7959 §2.4); the server may choose a smaller size.
+    // A response that is not block-wise is delivered as a single block.
+    //
+    // `onComplete` (may be nullptr) fires once when the transfer ends:
+    //   - after the last block: code of the last block, payload == nullptr,
+    //     payloadLength == total bytes delivered to onBlock;
+    //   - on a non-2.xx response (e.g. 4.04): that code and the server's
+    //     diagnostic payload, with no onBlock call for it.
+    // It does not fire when onBlock returns false. A lost request ends in
+    // the TimeoutHandler, as for get(). Always sent Confirmable.
+    bool getBlockwise(const Endpoint& server, const char* path,
+                       BlockHandler onBlock, ResponseHandler onComplete,
+                       void* userContext = nullptr);
+#endif
 
     // Registers Observe on `path` (sent Confirmable, so registration
     // itself is retried if lost). `onResponse` fires for the initial
@@ -121,7 +164,8 @@ private:
     bool sendRequest(const Endpoint& server, const char* path, Code method,
                        const uint8_t* payload, size_t payloadLength, ContentFormat contentFormat,
                        bool confirmable, bool observeRegister, bool observeDeregister,
-                       ResponseHandler onResponse, void* userContext, bool markObserving);
+                       ResponseHandler onResponse, void* userContext, bool markObserving,
+                       bool block2Early = false, int* slotOut = nullptr);
     int findPendingByToken(const uint8_t* token, uint8_t tokenLen) const;
     int allocatePending();
     uint8_t nextToken();
@@ -137,6 +181,11 @@ private:
     // Send a follow-up GET for the next Block2 (NUM+1). Reuses the existing
     // pending slot and token.
     bool sendBlock2Request(int slot);
+
+    // Handles one response for a getBlockwise() transfer.
+    void handleStreamedResponse(int slot, const Message& msg, const Endpoint& from);
+    // Frees a getBlockwise() slot and its block-wise state.
+    void endStream(int slot);
 #endif
 
     Transport& transport_;
@@ -152,6 +201,8 @@ private:
 #if PULSECOAP_ENABLE_BLOCKWISE
     Block1UploadState block1up_[PULSECOAP_MAX_TRANSACTIONS];
     Block2RecvState   block2recv_[PULSECOAP_MAX_TRANSACTIONS];
+    // Non-null only for slots driven by getBlockwise().
+    BlockHandler      blockHandlers_[PULSECOAP_MAX_TRANSACTIONS] = {};
 #endif
 };
 

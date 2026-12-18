@@ -17,6 +17,8 @@ Endpoint	KEYWORD1
 Transport	KEYWORD1
 ArduinoUdpTransport	KEYWORD1
 TransactionPool	KEYWORD1
+ClientBlock	KEYWORD1
+BlockHandler	KEYWORD1
 Transaction	KEYWORD1
 TransactionState	KEYWORD1
 Server	KEYWORD1
@@ -49,6 +51,7 @@ notify	KEYWORD2
 observe	KEYWORD2
 cancelObserve	KEYWORD2
 get	KEYWORD2
+getBlockwise	KEYWORD2
 put	KEYWORD2
 post	KEYWORD2
 del	KEYWORD2

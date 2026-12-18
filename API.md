@@ -1094,6 +1094,28 @@ Fires once per responding server during a `discover()` collection window.
 
 ---
 
+### ClientBlock and BlockHandler (when `PULSECOAP_ENABLE_BLOCKWISE=1`)
+
+Used by `getBlockwise()` to hand over a Block2 download one block at a time.
+
+```cpp
+struct ClientBlock {
+    Code           code;          // response code of this block (always 2.xx)
+    uint32_t       num;           // Block2 NUM: 0, 1, 2, ...
+    uint32_t       offset;        // byte offset of `data` within the full body
+    const uint8_t* data;          // this block's bytes; valid only during the callback
+    size_t         length;        // byte length of `data`
+    bool           more;          // true while more blocks follow, false on the last one
+    ContentFormat  contentFormat;
+};
+
+using BlockHandler = bool (*)(const ClientBlock& block, void* userContext);
+```
+
+`BlockHandler` fires once per block, in order and without duplicates. Return `true` to fetch the next block, or `false` to stop the transfer (for example when a flash write fails). After `false`, no further callbacks fire for that transfer.
+
+---
+
 ### Client Class
 
 ```cpp
@@ -1130,6 +1152,19 @@ public:
     bool del(const Endpoint& server, const char* path,
              ResponseHandler onResponse, void* userContext = nullptr,
              bool confirmable = true);
+
+    // ---- Streamed block-wise GET (PULSECOAP_ENABLE_BLOCKWISE=1) ----
+
+    // Hands each Block2 block to `onBlock` as it arrives instead of
+    // reassembling the body in PULSECOAP_BLOCK2_MAX_BODY, so a body of any
+    // size can be fetched with one datagram of RAM. The next block is only
+    // requested after `onBlock` returns true. `onComplete` (may be nullptr)
+    // fires once at the end: after the last block with payload == nullptr and
+    // payloadLength == total bytes, or on a non-2.xx response with the server's
+    // code and diagnostic payload. It does not fire if `onBlock` returns false.
+    bool getBlockwise(const Endpoint& server, const char* path,
+                      BlockHandler onBlock, ResponseHandler onComplete,
+                      void* userContext = nullptr);
 
     // ---- Observe (RFC 7641) ----
 
@@ -1277,6 +1312,32 @@ client.put(srv, "/ota/firmware",
                printf("OTA upload done: %d\n", static_cast<int>(r.code));
            });
 ```
+
+---
+
+#### Example — Streamed block-wise download to flash (when `PULSECOAP_ENABLE_BLOCKWISE=1`)
+
+`get()` reassembles a Block2 response in a `PULSECOAP_BLOCK2_MAX_BODY` buffer. For a firmware image or any body larger than that, use `getBlockwise()` and handle each block as it arrives:
+
+```cpp
+bool onFirmwareBlock(const ClientBlock& b, void*) {
+    // b.offset is where b.data goes in the image; b.more is false on the last block.
+    return flashWrite(FW_PARTITION + b.offset, b.data, b.length); // false stops the transfer
+}
+
+void onFirmwareDone(const ClientResponse& r, void*) {
+    if (codeClass(static_cast<uint8_t>(r.code)) == 2) {
+        printf("Firmware received: %u bytes\n", (unsigned)r.payloadLength);
+    } else {
+        printf("Server answered %u.%02u\n",
+               codeClass(static_cast<uint8_t>(r.code)), codeDetail(static_cast<uint8_t>(r.code)));
+    }
+}
+
+client.getBlockwise(srv, "/ota/firmware", onFirmwareBlock, onFirmwareDone);
+```
+
+The first request asks for `PULSECOAP_BLOCK_SZX`-sized blocks (RFC 7959 early negotiation), so blocks always fit the client's message buffer. See `examples/BlockwiseFirmwareUpdate`.
 
 ---
 

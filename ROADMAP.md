@@ -161,6 +161,18 @@
   raw IPv6 loopback, GET over IPv6 — last two skip gracefully when the host
   kernel has no IPv6); **334 checks total across all suites**.
 
+## Done (v1.2.0)
+
+- **Streamed Block2 downloads** (issue #10) — `Client::getBlockwise()` hands
+  each Block2 block to a `BlockHandler` as it arrives (data, byte offset, NUM,
+  more flag) instead of reassembling the body in `PULSECOAP_BLOCK2_MAX_BODY`,
+  so firmware images and other large bodies can be written to flash block by
+  block. The next block is requested only after the callback returns `true`;
+  `false` stops the transfer. The first request negotiates
+  `PULSECOAP_BLOCK_SZX`-sized blocks (RFC 7959 §2.4). New example
+  `examples/BlockwiseFirmwareUpdate` (ESP32 OTA). 45 new checks in
+  `test/test_blockwise.cpp`; **437 checks total across 8 suites**.
+
 ## Done (v1.1.0)
 
 - **CoAP multicast resource discovery** (RFC 7252 §8) — `Client::discover()`
