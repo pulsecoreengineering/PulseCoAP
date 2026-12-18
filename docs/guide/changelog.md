@@ -8,6 +8,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 
 ## [Unreleased]
 
+---
+
+## [1.2.0] — 2026-12-18
+
 ### Added
 
 - `Client::getBlockwise()` with `ClientBlock` / `BlockHandler`: a Block2 GET that hands each block to a callback as it arrives instead of reassembling the body, so large downloads such as firmware images can be written to flash block by block ([#10](https://github.com/pulsecoreengineering/PulseCoAP/issues/10)). The first request negotiates `PULSECOAP_BLOCK_SZX`-sized blocks. Requires `PULSECOAP_ENABLE_BLOCKWISE=1`.
@@ -89,5 +93,6 @@ Initial public release.
 
 ---
 
-[Unreleased]: https://github.com/pulsecoreengineering/PulseCoAP/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/pulsecoreengineering/PulseCoAP/compare/1.2.0...HEAD
+[1.2.0]: https://github.com/pulsecoreengineering/PulseCoAP/releases/tag/1.2.0
 [1.0.0]: https://github.com/pulsecoreengineering/PulseCoAP/releases/tag/v1.0.0
