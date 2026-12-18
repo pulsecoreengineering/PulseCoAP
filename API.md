@@ -1,16 +1,15 @@
-# PulseCoAP API Reference
+# PulseCoAP API reference
 
-**Version:** 1.1.0  
-**Standard:** RFC 7252 (CoAP), RFC 7641 (Observe), RFC 7959 (Block-wise), RFC 6690 (CoRE Link Format), RFC 6347 (DTLS), RFC 7252 §9 (CoAPs), RFC 7252 §8 (Multicast Discovery)
+Version 1.1.0. Covers RFC 7252 (CoAP), RFC 7641 (Observe), RFC 7959 (block-wise transfer), RFC 6690 (CoRE Link Format), RFC 6347 (DTLS), RFC 7252 §9 (CoAPs) and RFC 7252 §8 (multicast discovery).
 
 ---
 
 ## Contents
 
-1. [Quick Start](#1-quick-start)
-2. [Configuration Macros](#2-configuration-macros)
-3. [Types and Enumerations](#3-types-and-enumerations)
-4. [Transport Layer](#4-transport-layer)
+1. [Quick start](#1-quick-start)
+2. [Configuration macros](#2-configuration-macros)
+3. [Types and enumerations](#3-types-and-enumerations)
+4. [Transport layer](#4-transport-layer)
    - [Endpoint](#endpoint)
    - [Transport interface](#transport-interface)
    - [ArduinoUdpTransport](#arduinoudptransport)
@@ -31,13 +30,13 @@
    - [TimeoutHandler](#timeouthandler)
    - [DiscoverHandler](#discoverhandler)
    - [Client class](#client-class)
-8. [Code Enum Reference](#8-code-enum-reference)
-9. [ContentFormat Enum Reference](#9-contentformat-enum-reference)
-10. [Complete Macro Reference](#10-complete-macro-reference)
+8. [Code enum reference](#8-code-enum-reference)
+9. [ContentFormat enum reference](#9-contentformat-enum-reference)
+10. [Complete macro reference](#10-complete-macro-reference)
 
 ---
 
-## 1. Quick Start
+## 1. Quick start
 
 ### Minimal server (Arduino / ESP32)
 
@@ -120,41 +119,41 @@ int main() {
 
 ---
 
-## 2. Configuration Macros
+## 2. Configuration macros
 
-All macros are defined in `PulseCoAPConfig.h` and can be overridden by adding a `#define` before the first `#include <PulseCoAP.h>` or via a compiler flag (`-DPULSECOAP_MAX_MSG_SIZE=512`). PulseCoAP never allocates from the heap; every buffer is a fixed-size array sized by these constants.
+All macros live in `PulseCoAPConfig.h`. Override one with a `#define` before the first `#include <PulseCoAP.h>`, or with a compiler flag (`-DPULSECOAP_MAX_MSG_SIZE=512`). PulseCoAP never allocates from the heap. Every buffer is a fixed-size array sized by these constants.
 
-### Message Sizing
-
-| Macro | Default | Description |
-|-------|---------|-------------|
-| `PULSECOAP_MAX_MSG_SIZE` | `256` | Maximum byte length of any single CoAP message (header + token + options + payload). Raise if you need large payloads without block-wise transfer. |
-| `PULSECOAP_MAX_OPTIONS` | `16` | Maximum number of options indexed per message. 16 covers Uri-Path, Content-Format, Observe, ETag, and Block1/Block2 in one message. |
-| `PULSECOAP_MAX_TOKEN_LEN` | `8` | Maximum token length in bytes. RFC 7252 fixes the maximum at 8; this macro exists for documentation and `static_assert` use. |
-
-### Reliability Layer
+### Message sizing
 
 | Macro | Default | Description |
 |-------|---------|-------------|
-| `PULSECOAP_MAX_TRANSACTIONS` | `4` | Maximum in-flight Confirmable messages (client + server each have their own `TransactionPool`). Fixed pool, no heap. |
-| `PULSECOAP_ACK_TIMEOUT_MS` | `2000` | RFC 7252 §4.8 `ACK_TIMEOUT`: base retransmission interval in milliseconds. The first actual timeout is uniformly randomised in `[ACK_TIMEOUT, ACK_TIMEOUT × ACK_RANDOM_FACTOR]`. |
-| `PULSECOAP_ACK_RANDOM_FACTOR_NUM` | `3` | Numerator of the jitter factor fraction. With the denominator below, this gives RFC default 1.5. |
-| `PULSECOAP_ACK_RANDOM_FACTOR_DEN` | `2` | Denominator of the jitter factor fraction. Integer-only arithmetic so no `libm` is pulled in. |
+| `PULSECOAP_MAX_MSG_SIZE` | `256` | Largest CoAP message in bytes (header, token, options and payload). Raise it if you need large payloads and don't use block-wise transfer. |
+| `PULSECOAP_MAX_OPTIONS` | `16` | Maximum options indexed per message. 16 is enough for Uri-Path, Content-Format, Observe, ETag and Block1/Block2 in the same message. |
+| `PULSECOAP_MAX_TOKEN_LEN` | `8` | Maximum token length in bytes. RFC 7252 caps tokens at 8 bytes. The macro exists for documentation and `static_assert` checks. |
+
+### Reliability layer
+
+| Macro | Default | Description |
+|-------|---------|-------------|
+| `PULSECOAP_MAX_TRANSACTIONS` | `4` | Maximum in-flight Confirmable messages. The client and the server each have their own `TransactionPool`. Fixed pool, no heap. |
+| `PULSECOAP_ACK_TIMEOUT_MS` | `2000` | RFC 7252 §4.8 `ACK_TIMEOUT`: base retransmission interval in milliseconds. The first timeout is picked uniformly at random from `[ACK_TIMEOUT, ACK_TIMEOUT × ACK_RANDOM_FACTOR]`. |
+| `PULSECOAP_ACK_RANDOM_FACTOR_NUM` | `3` | Numerator of the jitter factor. With the denominator below this gives the RFC default of 1.5. |
+| `PULSECOAP_ACK_RANDOM_FACTOR_DEN` | `2` | Denominator of the jitter factor. The maths is integer-only, so `libm` isn't pulled in. |
 | `PULSECOAP_MAX_RETRANSMIT` | `4` | RFC 7252 §4.8 `MAX_RETRANSMIT`. A CON message is retransmitted up to this many times before it is declared timed out. |
 
-### Server Sizing
+### Server sizing
 
 | Macro | Default | Description |
 |-------|---------|-------------|
-| `PULSECOAP_MAX_RESOURCES` | `8` | Maximum number of resources (paths) the server can register, including the auto-registered `/.well-known/core`. |
-| `PULSECOAP_MAX_OBSERVERS` | `8` | Maximum number of simultaneous Observe subscribers across all observable resources. |
-| `PULSECOAP_MAX_URI_PATH_LEN` | `64` | Maximum byte length (including NUL) of a resource path stored internally. |
-| `PULSECOAP_MAX_DEFERRED` | `2` | Maximum number of requests the server can hold in the deferred state simultaneously (i.e. handler called `res.deferred = true` but `respond()` has not been called yet). |
-| `PULSECOAP_MAX_LINK_FORMAT_LEN` | `256` | Byte capacity of the CoRE Link Format body serialised by `GET /.well-known/core`. One entry costs roughly `len(path) + 10` bytes. |
+| `PULSECOAP_MAX_RESOURCES` | `8` | Maximum resources (paths) the server can register. The automatically registered `/.well-known/core` counts towards it. |
+| `PULSECOAP_MAX_OBSERVERS` | `8` | Maximum Observe subscribers at once, summed over all observable resources. |
+| `PULSECOAP_MAX_URI_PATH_LEN` | `64` | Maximum stored length of a resource path in bytes, including the NUL. |
+| `PULSECOAP_MAX_DEFERRED` | `2` | Maximum requests the server can hold deferred at once, meaning the handler set `res.deferred = true` and `respond()` hasn't been called yet. |
+| `PULSECOAP_MAX_LINK_FORMAT_LEN` | `256` | Size in bytes of the CoRE Link Format body built for `GET /.well-known/core`. Each entry takes about `len(path) + 10` bytes. |
 
-### Role Selection
+### Role selection
 
-Define **at most one** of these to exclude the other half of the library from the build:
+Define at most one of these to leave the other half of the library out of the build:
 
 ```cpp
 #define PULSECOAP_ROLE_CLIENT_ONLY  // removes Server, Block1Session, observer tables
@@ -163,47 +162,47 @@ Define **at most one** of these to exclude the other half of the library from th
 
 Defining both is a compile error. Defining neither (the default) compiles both roles.
 
-### Optional Modules
+### Optional modules
 
 | Macro | Default | Description |
 |-------|---------|-------------|
-| `PULSECOAP_ENABLE_BLOCKWISE` | `0` | Set to `1` to enable block-wise transfer (RFC 7959). Adds Block1 server reassembly and Block2 server fragmentation, plus Block1 client upload and Block2 client reassembly. Off by default because most constrained devices fit their payloads in one datagram. |
-| `PULSECOAP_BLOCK_SZX` | `4` | Block size exponent. Actual block size = 2^(SZX+4) bytes. SZX 4 → 256 B, 3 → 128 B, 2 → 64 B. Must satisfy: `2^(SZX+4) + ~20 B header overhead ≤ PULSECOAP_MAX_MSG_SIZE`. |
-| `PULSECOAP_MAX_BLOCK1_SESSIONS` | `2` | (Server) Maximum simultaneous Block1 upload reassembly sessions. |
-| `PULSECOAP_BLOCK1_MAX_BODY` | `1024` | (Server) Byte capacity of each Block1 reassembly buffer. |
-| `PULSECOAP_BLOCK2_MAX_BODY` | `1024` | (Client) Byte capacity of the Block2 receive-side reassembly buffer per pending request. |
+| `PULSECOAP_ENABLE_BLOCKWISE` | `0` | Set to `1` to enable block-wise transfer (RFC 7959). The server gets Block1 reassembly and Block2 fragmentation; the client gets Block1 upload and Block2 reassembly. Off by default because most constrained devices fit their payloads in one datagram. |
+| `PULSECOAP_BLOCK_SZX` | `4` | Block size exponent. The block size is 2^(SZX+4) bytes, so SZX 4 gives 256 B, 3 gives 128 B and 2 gives 64 B. It must satisfy `2^(SZX+4) + ~20 B header overhead ≤ PULSECOAP_MAX_MSG_SIZE`. |
+| `PULSECOAP_MAX_BLOCK1_SESSIONS` | `2` | Server side. Maximum Block1 uploads being reassembled at once. |
+| `PULSECOAP_BLOCK1_MAX_BODY` | `1024` | Server side. Size in bytes of each Block1 reassembly buffer. |
+| `PULSECOAP_BLOCK2_MAX_BODY` | `1024` | Client side. Size in bytes of the Block2 reassembly buffer for each pending request. |
 
-### URI Template Parameters
+### URI template parameters
 
 | Macro | Default | Description |
 |-------|---------|-------------|
-| `PULSECOAP_MAX_PATH_PARAMS` | `4` | Maximum number of `:param` captures per matched request. |
-| `PULSECOAP_MAX_PATH_PARAM_LEN` | `16` | Maximum byte length (including NUL) of one captured parameter name or value. |
+| `PULSECOAP_MAX_PATH_PARAMS` | `4` | Maximum `:param` captures per matched request. |
+| `PULSECOAP_MAX_PATH_PARAM_LEN` | `16` | Maximum length in bytes of one captured parameter name or value, including the NUL. |
 
 ### DTLS (CoAP over DTLS, RFC 6347 / RFC 7252 §9)
 
-Requires `PULSECOAP_ENABLE_DTLS=1` and the Arduino framework with mbedTLS. Include `PulseCoAPTransportDTLS.h` after enabling this macro.
+Needs `PULSECOAP_ENABLE_DTLS=1` and the Arduino framework with mbedTLS. Include `PulseCoAPTransportDTLS.h` after setting the macro.
 
 | Macro | Default | Description |
 |-------|---------|-------------|
 | `PULSECOAP_ENABLE_DTLS` | `0` | Set to `1` to compile `DtlsTransport`. Requires Arduino + ESP32 mbedTLS. |
-| `PULSECOAP_DTLS_MAX_SESSIONS` | `4` | Maximum simultaneous DTLS sessions. Each slot holds one `mbedtls_ssl_context` plus a receive scratch buffer. |
-| `PULSECOAP_DTLS_MAX_PSK_ENTRIES` | `8` | Size of the static PSK key store (identity + secret pairs). |
-| `PULSECOAP_DTLS_IDENTITY_MAX_LEN` | `32` | Maximum byte length (including NUL) of a PSK identity string. |
-| `PULSECOAP_DTLS_PSK_MAX_LEN` | `32` | Maximum byte length of a PSK secret (raw bytes). |
-| `PULSECOAP_DTLS_HANDSHAKE_TIMEOUT_MS` | `10000` | Maximum time (ms) to complete a DTLS handshake before the session is abandoned. |
+| `PULSECOAP_DTLS_MAX_SESSIONS` | `4` | Maximum DTLS sessions at once. Each slot holds one `mbedtls_ssl_context` plus a receive scratch buffer. |
+| `PULSECOAP_DTLS_MAX_PSK_ENTRIES` | `8` | Number of entries in the static PSK store (identity and secret pairs). |
+| `PULSECOAP_DTLS_IDENTITY_MAX_LEN` | `32` | Maximum length in bytes of a PSK identity string, including the NUL. |
+| `PULSECOAP_DTLS_PSK_MAX_LEN` | `32` | Maximum length of a PSK secret in raw bytes. |
+| `PULSECOAP_DTLS_HANDSHAKE_TIMEOUT_MS` | `10000` | Time in ms a DTLS handshake may take before the session is dropped. |
 
 ### Tracing
 
 | Macro | Default | Description |
 |-------|---------|-------------|
-| `PULSECOAP_ENABLE_TRACE` | `0` | Reserved for future PulseTrace integration. No hook calls exist yet; setting this to 1 has no effect in the current release. |
+| `PULSECOAP_ENABLE_TRACE` | `0` | Reserved for PulseTrace integration. There are no hook calls yet, so setting it to 1 does nothing in this release. |
 
 ---
 
-## 3. Types and Enumerations
+## 3. Types and enumerations
 
-Header: `src/PulseCoAPTypes.h` (pulled in automatically via `PulseCoAP.h`)
+Header: `src/PulseCoAPTypes.h`, included by `PulseCoAP.h`.
 
 ### MessageType
 
@@ -216,11 +215,11 @@ enum class MessageType : uint8_t {
 };
 ```
 
-Handlers generally don't read `MessageType` directly; the server and client deal with message typing transparently. It is exposed for code that inspects raw `Message` objects.
+Handlers rarely need `MessageType`, because the server and client deal with message types themselves. It's exposed for code that inspects raw `Message` objects.
 
 ### Code
 
-`Code` is the CoAP response/request code. Values are `(class.detail)` per RFC 7252 §3.
+`Code` holds CoAP request and response codes, encoded as `(class.detail)` per RFC 7252 §3.
 
 ```cpp
 enum class Code : uint8_t {
@@ -251,7 +250,7 @@ enum class Code : uint8_t {
 };
 ```
 
-See [Section 8](#8-code-enum-reference) for a complete table with dotted notation.
+[Section 8](#8-code-enum-reference) has the full table in dotted notation.
 
 ### ContentFormat
 
@@ -267,7 +266,7 @@ enum class ContentFormat : uint16_t {
 };
 ```
 
-### Helper Functions
+### Helper functions
 
 ```cpp
 // Decompose a Code or raw byte into class (0-7) and detail (0-31).
@@ -280,13 +279,13 @@ bool isMethodCode(Code code);
 
 ---
 
-## 4. Transport Layer
+## 4. Transport layer
 
 ### Endpoint
 
 Header: `src/PulseCoAPTransport.h`
 
-An `Endpoint` identifies a UDP peer (address + port). It supports both IPv4 and IPv6 in a single struct. All existing code that uses `ep.ip[0]…ip[3]` continues to compile unchanged after the IPv6 addition.
+An `Endpoint` is a UDP peer: an address and a port, IPv4 or IPv6, in one struct. Older code that uses `ep.ip[0]…ip[3]` still compiles unchanged after IPv6 support was added.
 
 ```cpp
 struct Endpoint {
@@ -300,9 +299,9 @@ struct Endpoint {
 };
 ```
 
-`operator==` is family-aware: an IPv4 and an IPv6 endpoint with identical ports are **never** equal.
+`operator==` compares the address family as well, so an IPv4 endpoint never equals an IPv6 endpoint, even with the same port.
 
-**Build an IPv4 endpoint:**
+An IPv4 endpoint:
 ```cpp
 Endpoint srv;
 srv.ip[0]=192; srv.ip[1]=168; srv.ip[2]=1; srv.ip[3]=100;
@@ -310,7 +309,7 @@ srv.port = 5683;
 // srv.isV6 == false by default
 ```
 
-**Build an IPv6 endpoint:**
+An IPv6 endpoint:
 ```cpp
 Endpoint srv;
 srv.isV6   = true;
@@ -321,11 +320,11 @@ srv.port   = 5683;
 
 ---
 
-### Transport Interface
+### Transport interface
 
 Header: `src/PulseCoAPTransport.h`
 
-All platform adapters inherit from `Transport`. Implement this interface to port PulseCoAP to any UDP stack.
+Every platform adapter derives from `Transport`. To port PulseCoAP to another UDP stack, implement this interface.
 
 ```cpp
 class Transport {
@@ -355,7 +354,7 @@ public:
 
 Header: `src/PulseCoAPTransportArduinoUDP.h`
 
-Wraps any Arduino `UDP` subclass (`WiFiUDP`, `EthernetUDP`, `AsyncUDP`, etc.). Header-only. Suitable for all Arduino/ESP32 targets.
+Wraps any Arduino `UDP` subclass (`WiFiUDP`, `EthernetUDP`, `AsyncUDP` and so on). Header-only. Works on any Arduino or ESP32 target.
 
 ```cpp
 class ArduinoUdpTransport : public Transport {
@@ -369,7 +368,7 @@ public:
 };
 ```
 
-**Example:**
+Example:
 ```cpp
 #include <WiFiUDP.h>
 #include <PulseCoAPTransportArduinoUDP.h>
@@ -387,7 +386,7 @@ void loop() {
 }
 ```
 
-**Note:** The `ArduinoUdpTransport` supports IPv4 only. ESP32 targets with IPv6-capable stacks can use `LwIpUdpTransport` instead.
+`ArduinoUdpTransport` is IPv4 only. On ESP32 targets with an IPv6-capable stack, use `LwIpUdpTransport` instead.
 
 ---
 
@@ -395,7 +394,7 @@ void loop() {
 
 Header: `src/PulseCoAPTransportLwIP.h`
 
-Bare-metal lwIP 2.x raw UDP adapter for MCUs running lwIP directly (STM32+LwIP, RP2040 with lwIP, custom RTOS stacks). Header-only. Compiled only when `PULSECOAP_TRANSPORT_LWIP` is defined or `LWIP_RAW` is already defined by the lwIP headers.
+Adapter for the lwIP 2.x raw UDP API, for MCUs that run lwIP directly: STM32 with lwIP, RP2040 with lwIP, custom RTOS stacks. Header-only. It only compiles when `PULSECOAP_TRANSPORT_LWIP` is defined or the lwIP headers already define `LWIP_RAW`.
 
 ```cpp
 class LwIpUdpTransport : public Transport {
@@ -409,17 +408,17 @@ public:
 };
 ```
 
-**Configuration knobs specific to this adapter:**
+Settings specific to this adapter:
 
 | Macro | Default | Description |
 |-------|---------|-------------|
-| `PULSECOAP_LWIP_RX_SLOTS` | `4` | Number of receive ring slots. If a burst of datagrams arrives faster than `poll()` drains the ring, the oldest slot is silently dropped (CoAP retransmission handles the loss). |
+| `PULSECOAP_LWIP_RX_SLOTS` | `4` | Receive ring slots. If datagrams arrive faster than `poll()` drains the ring, the oldest slot is dropped without any error, and CoAP retransmission covers the loss. |
 
-**IPv6:** When lwIP is compiled with `LWIP_IPV6=1`, `begin()` creates a dual-stack PCB via `udp_new_ip_type(IPADDR_TYPE_ANY)`. Both IPv4 and IPv6 datagrams are received and demultiplexed into `Endpoint` with the correct `isV6` flag.
+When lwIP is built with `LWIP_IPV6=1`, `begin()` creates a dual-stack PCB with `udp_new_ip_type(IPADDR_TYPE_ANY)`. It receives both IPv4 and IPv6 datagrams and fills in `Endpoint` with the matching `isV6` flag.
 
-**Threading model:** Assumes cooperative single-threaded execution (`NO_SYS=1`) or an RTOS where lwIP and the application run in the same task. If lwIP runs in a separate RTOS task, protect the ring buffer with a mutex.
+The adapter assumes cooperative single-threaded execution (`NO_SYS=1`), or an RTOS where lwIP and the application run in the same task. If lwIP runs in its own RTOS task, protect the ring buffer with a mutex.
 
-**Usage pattern:**
+Typical use:
 ```cpp
 #include <PulseCoAPTransportLwIP.h>
 
@@ -444,7 +443,7 @@ void app_main() {
 
 Header: `src/PulseCoAPTransportPosix.h`
 
-POSIX/BSD `SOCK_DGRAM` adapter for Linux, macOS, and POSIX-compliant RTOS targets (Zephyr with POSIX API, NuttX, RIOT). Header-only. Compiled only on `__unix__`, `__linux__`, `__APPLE__`, or `_POSIX_VERSION` platforms.
+POSIX/BSD `SOCK_DGRAM` adapter for Linux, macOS and POSIX-compliant RTOS targets (Zephyr with the POSIX API, NuttX, RIOT). Header-only. It only compiles where `__unix__`, `__linux__`, `__APPLE__` or `_POSIX_VERSION` is defined.
 
 ```cpp
 class PosixUdpTransport : public Transport {
@@ -462,11 +461,11 @@ public:
 };
 ```
 
-**IPv4 / IPv6 dual-stack:** `begin()` opens an `AF_INET6` socket with `IPV6_V6ONLY=0` so a single socket handles both families. If the kernel has no IPv6 (or if `-DNO_IPV6` is set), it falls back to `AF_INET`. `send()` maps IPv4 targets to `::ffff:a.b.c.d` on dual-stack sockets. `receive()` demaps incoming IPv4-mapped addresses so callers always see `isV6 == false` for IPv4 peers.
+`begin()` opens an `AF_INET6` socket with `IPV6_V6ONLY=0`, so one socket handles both IPv4 and IPv6. If the kernel has no IPv6, or `-DNO_IPV6` is set, it falls back to `AF_INET`. On a dual-stack socket, `send()` maps IPv4 targets to `::ffff:a.b.c.d` and `receive()` unmaps IPv4-mapped addresses, so callers always see `isV6 == false` for IPv4 peers.
 
-**Non-blocking:** The socket is put in `O_NONBLOCK` mode so `receive()` returns 0 immediately when no datagram is waiting.
+The socket is in `O_NONBLOCK` mode, so `receive()` returns 0 straight away when no datagram is waiting.
 
-**Example — host-side test tool:**
+A host-side test tool:
 ```cpp
 #include <PulseCoAPTransportPosix.h>
 
@@ -493,7 +492,7 @@ void run() {
 }
 ```
 
-**IPv6 example:**
+The same request over IPv6:
 ```cpp
 Endpoint srv6;
 srv6.isV6   = true;
@@ -509,13 +508,13 @@ client.get(srv6, "/hello", onResponse);
 Header: `src/PulseCoAPTransportDTLS.h`  
 Requires: `PULSECOAP_ENABLE_DTLS=1`, Arduino framework, ESP32 mbedTLS (RFC 6347, RFC 7252 §9)
 
-Wraps a caller-owned Arduino `UDP&` object and runs a fixed-size DTLS session table on top of it. Upper layers (`Server`, `Client`) use the same three-method `Transport` interface — no changes to application code beyond swapping the transport and calling `addPsk()` before `begin()`.
+Wraps a caller-owned Arduino `UDP&` object and runs a fixed-size DTLS session table on top of it. `Server` and `Client` see the same three-method `Transport` interface. The only application changes are swapping the transport and calling `addPsk()` before `begin()`.
 
-**Security model:** Pre-shared keys (PSK, RFC 4279). No x.509 certificates. Server-mode enables DTLS cookies for anti-amplification (RFC 6347 §4.2.1).
+Authentication uses pre-shared keys only (PSK, RFC 4279). There is no x.509 certificate support. In server mode, DTLS cookies are enabled against amplification attacks (RFC 6347 §4.2.1).
 
-**Memory note:** PulseCoAP's own protocol code (codec, routing, retransmission) stays zero-heap. mbedTLS itself uses ~7–12 KB of heap per session during handshake, dropping to ~3–5 KB at idle.
+PulseCoAP's own protocol code (codec, routing, retransmission) still uses no heap. mbedTLS does: about 7–12 KB per session during the handshake, falling to about 3–5 KB when idle.
 
-**Arduino platform only** — the adapter is not compiled on POSIX or lwIP-only builds.
+The adapter is Arduino-only. It isn't compiled in POSIX or lwIP-only builds.
 
 ```cpp
 class DtlsTransport : public Transport {
@@ -549,7 +548,7 @@ public:
 };
 ```
 
-**Server example (ESP32):**
+Server on an ESP32:
 ```cpp
 #define PULSECOAP_ENABLE_DTLS 1
 #include <WiFiUDP.h>
@@ -573,7 +572,7 @@ void setup() {
 void loop() { server.poll(millis()); }
 ```
 
-**Client example (ESP32):**
+Client on an ESP32:
 ```cpp
 #define PULSECOAP_ENABLE_DTLS 1
 #include <WiFiUDP.h>
@@ -603,11 +602,11 @@ void setup() {
 void loop() { client.poll(millis()); }
 ```
 
-**Non-blocking handshake flow:**
-1. First `send()` to a new peer allocates a session slot, starts the DTLS handshake, buffers the outgoing CoAP packet, and returns `false`.
-2. PulseCoAP's CON retransmit engine retries `send()` after `ACK_TIMEOUT_MS` (2 s by default), and each `receive()` call drives any incoming handshake flights.
-3. Once ESTABLISHED, the buffered packet is flushed on the next `send()` retry.
-4. If the handshake does not complete within `PULSECOAP_DTLS_HANDSHAKE_TIMEOUT_MS` (default 10 s), the session slot is reclaimed automatically.
+The handshake never blocks. It runs like this:
+1. The first `send()` to a new peer allocates a session slot, starts the DTLS handshake, buffers the outgoing CoAP packet and returns `false`.
+2. PulseCoAP's CON retransmit engine retries `send()` after `ACK_TIMEOUT_MS` (2 s by default). Each `receive()` call processes incoming handshake flights.
+3. When the session reaches ESTABLISHED, the next `send()` retry flushes the buffered packet.
+4. If the handshake hasn't finished within `PULSECOAP_DTLS_HANDSHAKE_TIMEOUT_MS` (default 10 s), the session slot is freed.
 
 ---
 
@@ -615,9 +614,9 @@ void loop() { client.poll(millis()); }
 
 Header: `src/PulseCoAPTransaction.h`
 
-`TransactionPool` implements RFC 7252 §4.8 reliable message delivery for Confirmable messages. It maintains a fixed pool of in-flight message records, drives exponential backoff with jitter, and fires a timeout callback when `MAX_RETRANSMIT` retries are exhausted.
+`TransactionPool` implements reliable delivery of Confirmable messages as described in RFC 7252 §4.8. It keeps a fixed pool of in-flight message records, runs exponential backoff with jitter, and calls a timeout callback once `MAX_RETRANSMIT` retries are used up.
 
-Both `Server` and `Client` each own their own embedded or externally-provided `TransactionPool`. You only interact with `TransactionPool` directly if you are writing a custom transport adapter or lower-level CoAP tooling; in normal use the server and client manage it internally.
+`Server` and `Client` each have their own `TransactionPool`, either embedded or passed in. You only use `TransactionPool` directly when writing a custom transport adapter or lower-level CoAP tooling. Otherwise the server and client manage it.
 
 ```cpp
 class TransactionPool {
@@ -661,7 +660,7 @@ public:
 };
 ```
 
-**Callback signatures:**
+Callback signatures:
 ```cpp
 // Called by tick() to retransmit a message.
 using ResendFn  = void (*)(void* ctx, const Endpoint& remote,
@@ -672,7 +671,7 @@ using TimeoutFn = void (*)(void* ctx, const Endpoint& remote,
                             const uint8_t* token, uint8_t tokenLen);
 ```
 
-**Example — custom integration:**
+Custom integration:
 ```cpp
 // Rarely needed directly. Shown for completeness.
 TransactionPool pool;
@@ -696,7 +695,7 @@ Header: `src/PulseCoAPServer.h`
 
 ### MethodMask
 
-A bitmask that specifies which HTTP-like methods a resource handler accepts. Pass a bitwise OR of the constants to `addResource()`.
+Bitmask of the HTTP-like methods a resource handler accepts. OR the constants together and pass the result to `addResource()`.
 
 ```cpp
 enum MethodMask : uint8_t {
@@ -707,7 +706,7 @@ enum MethodMask : uint8_t {
 };
 ```
 
-**Example:**
+Example:
 ```cpp
 // Read-only resource.
 server.addResource("/status", MethodGet, handleStatus);
@@ -719,7 +718,7 @@ server.addResource("/cfg", MethodGet | MethodPut, handleCfg);
 server.addResource("/log", MethodPost, handleLog);
 ```
 
-A request for a method not in the bitmask receives an automatic `4.05 Method Not Allowed` response.
+A request whose method isn't in the mask gets an automatic `4.05 Method Not Allowed` response.
 
 ---
 
@@ -730,7 +729,7 @@ using DeferHandle = uint8_t;
 static constexpr DeferHandle kInvalidDeferHandle = 0xFF;
 ```
 
-An opaque, lightweight handle the server assigns to deferred requests. Store the value of `req.deferHandle` in your handler (when `res.deferred = true`) and pass it back to `server.respond()` once the asynchronous work completes.
+Opaque handle the server assigns to a deferred request. When your handler sets `res.deferred = true`, store `req.deferHandle` and pass it to `server.respond()` once the asynchronous work is done.
 
 ---
 
@@ -763,7 +762,7 @@ struct Request {
 };
 ```
 
-**Example — reading payload and a path param:**
+Reading the payload and a path parameter:
 ```cpp
 void handleSensorPut(const Request& req, Response& res, void* ctx) {
     const char* id = req.pathParam("id");   // "/sensors/:id"
@@ -785,7 +784,7 @@ void handleSensorPut(const Request& req, Response& res, void* ctx) {
 
 ### Response
 
-Populated by the `ResourceHandler` before returning to the server.
+The `ResourceHandler` fills this in before it returns.
 
 ```cpp
 struct Response {
@@ -805,7 +804,7 @@ struct Response {
 };
 ```
 
-**Setting a response:**
+Setting a response:
 ```cpp
 void handleGet(const Request&, Response& res, void*) {
     static const char* kBody = "{\"v\":1}";
@@ -815,7 +814,7 @@ void handleGet(const Request&, Response& res, void*) {
 }
 ```
 
-**Deferred response (handler does async I²C read, then responds):**
+Deferred response, where the handler starts an async I²C read and answers when it completes:
 ```cpp
 static DeferHandle g_handle;
 
@@ -840,11 +839,11 @@ void i2cDoneCallback(const uint8_t* data, size_t len) {
 using ResourceHandler = void (*)(const Request& req, Response& res, void* userContext);
 ```
 
-A plain C function pointer. `userContext` is whatever pointer you passed to `addResource()`. There is no `std::function` overhead; no heap allocation.
+A plain C function pointer, so there is no `std::function` overhead and no heap allocation. `userContext` is whatever pointer you passed to `addResource()`.
 
 ---
 
-### Server Class
+### Server class
 
 ```cpp
 class Server {
@@ -921,26 +920,25 @@ public:
 
 ---
 
-#### Resource Discovery (`/.well-known/core`)
+#### Resource discovery (`/.well-known/core`)
 
-`Server::begin()` automatically registers `/.well-known/core` (RFC 6690). A `GET` on it returns all user-registered resource paths in CoRE Link Format (Content-Format 40).
+`Server::begin()` registers `/.well-known/core` (RFC 6690) automatically. A `GET` on it returns every registered resource path in CoRE Link Format (Content-Format 40).
 
-The generated body looks like:
+A generated body looks like this:
 
 ```
 </.well-known/core>,</sensors/temp>;obs,</actuators/led>;rt="switch"
 ```
 
-- Resources registered with `observable=true` get `;obs`.
-- Resources with `setResourceType()` get `;rt="..."`.
+Resources registered with `observable=true` get `;obs`, and resources given a type with `setResourceType()` get `;rt="..."`.
 
-No IP address hardcoding needed: a client that knows the server's address can always discover its resources via this endpoint.
+No IP address hardcoding is needed beyond the server itself: a client that knows the server's address can always find its resources through this endpoint.
 
 ---
 
-#### URI Templates
+#### URI templates
 
-Paths with `:param` segments match any single path segment at that position. Exact paths are tried first; templates are tried in registration order only when no exact match is found.
+A `:param` segment matches any single path segment in that position. Exact paths are checked first. Templates are tried in registration order, and only when no exact path matches.
 
 ```cpp
 server.addResource("/sensors/:id",        MethodGet,        handleSensor);
@@ -960,7 +958,7 @@ void handleSensor(const Request& req, Response& res, void* ctx) {
 
 ---
 
-#### Complete Server Example
+#### Complete server example
 
 ```cpp
 #include <PulseCoAP.h>
@@ -1048,7 +1046,7 @@ struct ClientResponse {
 };
 ```
 
-**Note:** `payload` points into an internal buffer that is immediately reused after the callback returns. Copy the data if you need it to outlive the callback.
+`payload` points into an internal buffer that is reused as soon as the callback returns. Copy the data if you need it afterwards.
 
 ---
 
@@ -1058,8 +1056,9 @@ struct ClientResponse {
 using ResponseHandler = void (*)(const ClientResponse& res, void* userContext);
 ```
 
-- For one-shot requests (`get`, `put`, `post`, `del`): called exactly once when the response arrives or the retransmission pool fires `TimeoutHandler`.
-- For `observe()`: called once for the initial response and then once per notification from the server. It continues firing until `cancelObserve()` is called or the server sends a RST.
+For one-shot requests (`get`, `put`, `post`, `del`) it is called exactly once, when the response arrives or the retransmission pool fires `TimeoutHandler`.
+
+For `observe()` it is called for the initial response and then once per notification, until `cancelObserve()` is called or the server sends a RST.
 
 ---
 
@@ -1069,7 +1068,7 @@ using ResponseHandler = void (*)(const ClientResponse& res, void* userContext);
 using TimeoutHandler = void (*)(void* userContext);
 ```
 
-Optional. Installed via `client.setTimeoutHandler(fn)`. Called when a CON request exhausts `PULSECOAP_MAX_RETRANSMIT` retries without receiving an ACK or response. The `userContext` passed is the one that was given to the triggering `get()`/`put()`/etc. call.
+Optional. Install it with `client.setTimeoutHandler(fn)`. It is called when a CON request has used up `PULSECOAP_MAX_RETRANSMIT` retries without an ACK or a response. It receives the `userContext` given to the `get()`/`put()`/etc. call that timed out.
 
 ---
 
@@ -1081,7 +1080,7 @@ using DiscoverHandler = void (*)(const Endpoint& server,
                                   void* userContext);
 ```
 
-Fires once per responding server during a `discover()` collection window.
+Called once for each server that responds during a `discover()` collection window.
 
 | Parameter | Description |
 |-----------|-------------|
@@ -1090,13 +1089,13 @@ Fires once per responding server during a `discover()` collection window.
 | `length` | Byte length of `linkFormat` |
 | `userContext` | The pointer that was passed to `discover()` |
 
-**Note:** `linkFormat` points into an internal buffer that is immediately reused after the callback returns. Copy the data if you need it to outlive the call.
+`linkFormat` points into an internal buffer that is reused as soon as the callback returns. Copy the data if you need it afterwards.
 
 ---
 
 ### ClientBlock and BlockHandler (when `PULSECOAP_ENABLE_BLOCKWISE=1`)
 
-Used by `getBlockwise()` to hand over a Block2 download one block at a time.
+`getBlockwise()` uses these to hand over a Block2 download one block at a time.
 
 ```cpp
 struct ClientBlock {
@@ -1112,11 +1111,11 @@ struct ClientBlock {
 using BlockHandler = bool (*)(const ClientBlock& block, void* userContext);
 ```
 
-`BlockHandler` fires once per block, in order and without duplicates. Return `true` to fetch the next block, or `false` to stop the transfer (for example when a flash write fails). After `false`, no further callbacks fire for that transfer.
+`BlockHandler` is called once per block, in order, with no duplicates. Return `true` to fetch the next block or `false` to stop the transfer (when a flash write fails, say). After `false` no more callbacks fire for that transfer.
 
 ---
 
-### Client Class
+### Client class
 
 ```cpp
 class Client {
@@ -1218,7 +1217,7 @@ public:
 
 ---
 
-#### Example — GET
+#### Example: GET
 
 ```cpp
 void onTemp(const ClientResponse& res, void* ctx) {
@@ -1237,7 +1236,7 @@ client.get(srv, "/temp", onTemp);
 
 ---
 
-#### Example — PUT with JSON payload
+#### Example: PUT with JSON payload
 
 ```cpp
 const char* kBody = "{\"led\":1}";
@@ -1251,7 +1250,7 @@ client.put(srv, "/actuators/led",
 
 ---
 
-#### Example — Observe + Cancel
+#### Example: Observe + cancel
 
 ```cpp
 struct SensorCtx { std::string lastVal; };
@@ -1272,7 +1271,7 @@ client.cancelObserve(srv, "/sensors/temp");
 
 ---
 
-#### Example — Multiple simultaneous Observes on the same server
+#### Example: Multiple simultaneous Observes on the same server
 
 ```cpp
 client.observe(srv, "/sensors/temp", onTemp, &tempCtx);
@@ -1285,7 +1284,7 @@ client.cancelObserve(srv, "/sensors/temp");
 
 ---
 
-#### Example — Timeout handling
+#### Example: Timeout handling
 
 ```cpp
 client.setTimeoutHandler([](void* ctx) {
@@ -1297,9 +1296,9 @@ client.get(srv, "/slow-resource", onResponse);
 
 ---
 
-#### Example — Block-wise large PUT (when `PULSECOAP_ENABLE_BLOCKWISE=1`)
+#### Example: Block-wise large PUT (when `PULSECOAP_ENABLE_BLOCKWISE=1`)
 
-Block-wise transfer is automatic. The client transparently fragments large payloads into `PULSECOAP_BLOCK_SZX`-sized blocks and reassembles large server responses. No API change is required.
+Block-wise transfer happens on its own. The client splits large payloads into `PULSECOAP_BLOCK_SZX`-sized blocks and reassembles large server responses, with no API changes.
 
 ```cpp
 // This payload is 2 KB — larger than PULSECOAP_MAX_MSG_SIZE.
@@ -1315,7 +1314,7 @@ client.put(srv, "/ota/firmware",
 
 ---
 
-#### Example — Streamed block-wise download to flash (when `PULSECOAP_ENABLE_BLOCKWISE=1`)
+#### Example: Streamed block-wise download to flash (when `PULSECOAP_ENABLE_BLOCKWISE=1`)
 
 `get()` reassembles a Block2 response in a `PULSECOAP_BLOCK2_MAX_BODY` buffer. For a firmware image or any body larger than that, use `getBlockwise()` and handle each block as it arrives:
 
@@ -1337,11 +1336,11 @@ void onFirmwareDone(const ClientResponse& r, void*) {
 client.getBlockwise(srv, "/ota/firmware", onFirmwareBlock, onFirmwareDone);
 ```
 
-The first request asks for `PULSECOAP_BLOCK_SZX`-sized blocks (RFC 7959 early negotiation), so blocks always fit the client's message buffer. See `examples/BlockwiseFirmwareUpdate`.
+The first request asks for `PULSECOAP_BLOCK_SZX`-sized blocks (RFC 7959 early negotiation), so every block fits the client's message buffer. The full sketch is in `examples/BlockwiseFirmwareUpdate`.
 
 ---
 
-#### Example — Multicast resource discovery
+#### Example: Multicast resource discovery
 
 ```cpp
 // Called once per responding server during the collection window.
@@ -1365,7 +1364,7 @@ Endpoint mcast = Client::allNodesEndpoint(9999);
 client.discover(mcast, onDiscover, nullptr);
 ```
 
-On POSIX/Linux hosts (unit tests, gateways) the server also needs to join the group:
+On POSIX/Linux hosts (unit tests, gateways) the server has to join the group itself:
 
 ```cpp
 // Server side
@@ -1386,7 +1385,7 @@ client.discover(onDiscover, nullptr);
 
 ---
 
-## 8. Code Enum Reference
+## 8. Code enum reference
 
 | Enum name | Dotted | Wire byte | Meaning |
 |-----------|--------|-----------|---------|
@@ -1400,7 +1399,7 @@ client.discover(onDiscover, nullptr);
 | `Valid` | 2.03 | 0x43 | Resource not modified (ETag match) |
 | `Changed` | 2.04 | 0x44 | Resource updated |
 | `Content` | 2.05 | 0x45 | Success with payload (response to GET/Observe) |
-| `Continue` | 2.31 | 0x5F | Block1 intermediate ACK — send next block |
+| `Continue` | 2.31 | 0x5F | Block1 intermediate ACK: send the next block |
 | `BadRequest` | 4.00 | 0x80 | Malformed request |
 | `Unauthorized` | 4.01 | 0x81 | Client not authorised |
 | `BadOption` | 4.02 | 0x82 | Unrecognised critical option |
@@ -1408,7 +1407,7 @@ client.discover(onDiscover, nullptr);
 | `NotFound` | 4.04 | 0x84 | Resource does not exist |
 | `MethodNotAllowed` | 4.05 | 0x85 | Method not in resource's MethodMask |
 | `NotAcceptable` | 4.06 | 0x86 | Requested content format not available |
-| `RequestEntityIncomplete` | 4.08 | 0x88 | Block1 gap — missing earlier block |
+| `RequestEntityIncomplete` | 4.08 | 0x88 | Block1 gap: an earlier block is missing |
 | `PreconditionFailed` | 4.12 | 0x8C | ETag or If-Match check failed |
 | `RequestEntityTooLarge` | 4.13 | 0x8D | Payload exceeds server capacity |
 | `UnsupportedContentFormat` | 4.15 | 0x8F | Server cannot process this content format |
@@ -1421,7 +1420,7 @@ client.discover(onDiscover, nullptr);
 
 ---
 
-## 9. ContentFormat Enum Reference
+## 9. ContentFormat enum reference
 
 | Enum name | Value | MIME type |
 |-----------|-------|-----------|
@@ -1435,7 +1434,7 @@ client.discover(onDiscover, nullptr);
 
 ---
 
-## 10. Complete Macro Reference
+## 10. Complete macro reference
 
 | Macro | Default | Section |
 |-------|---------|---------|
@@ -1467,15 +1466,15 @@ client.discover(onDiscover, nullptr);
 
 ---
 
-## 11. Board & Platform Examples
+## 11. Board & platform examples
 
-This section shows complete, copy-paste starter sketches for every supported hardware family. Each example is self-contained — only include what you need for your target.
+Complete starter sketches for each supported hardware family. Each one is self-contained, so take only the one for your target.
 
 ---
 
-### 11.1 ESP32 — Arduino framework (WiFiUDP)
+### 11.1 ESP32: Arduino framework (WiFiUDP)
 
-The most common embedded target. `ArduinoUdpTransport` wraps `WiFiUDP` directly.
+This is the most common target. `ArduinoUdpTransport` wraps `WiFiUDP` directly.
 
 ```cpp
 // platform: ESP32, Arduino framework
@@ -1512,7 +1511,7 @@ void loop() {
 }
 ```
 
-**platformio.ini:**
+platformio.ini:
 ```ini
 [env:esp32dev]
 platform  = espressif32
@@ -1523,9 +1522,9 @@ lib_deps  = PulseCoAP
 
 ---
 
-### 11.2 ESP8266 — Arduino framework (WiFiUDP)
+### 11.2 ESP8266: Arduino framework (WiFiUDP)
 
-Identical API to ESP32; just swap the WiFi header.
+Same API as the ESP32. Only the WiFi header changes.
 
 ```cpp
 // platform: ESP8266, Arduino framework
@@ -1556,7 +1555,7 @@ void setup() {
 void loop() { server.poll(millis()); }
 ```
 
-**platformio.ini:**
+platformio.ini:
 ```ini
 [env:esp12e]
 platform  = espressif8266
@@ -1567,9 +1566,9 @@ lib_deps  = PulseCoAP
 
 ---
 
-### 11.3 Arduino Uno / Mega / Nano — W5100/W5500 Ethernet shield (EthernetUDP)
+### 11.3 Arduino Uno / Mega / Nano: W5100/W5500 Ethernet shield (EthernetUDP)
 
-AVR boards with a hardware Ethernet shield. `ArduinoUdpTransport` wraps `EthernetUDP` the same way it wraps `WiFiUDP` — no code change in PulseCoAP.
+AVR boards with a hardware Ethernet shield. `ArduinoUdpTransport` wraps `EthernetUDP` the same way it wraps `WiFiUDP`, so PulseCoAP needs no changes.
 
 ```cpp
 // platform: Arduino Uno / Mega (AVR), W5100/W5500 Ethernet shield
@@ -1611,9 +1610,9 @@ void loop() {
 }
 ```
 
-**Memory tip:** On an Uno (32 KB flash, 2 KB RAM) always define `PULSECOAP_MAX_MSG_SIZE`, `PULSECOAP_MAX_RESOURCES`, `PULSECOAP_MAX_OBSERVERS`, and `PULSECOAP_MAX_TRANSACTIONS` to the minimum your application needs. Every byte counts.
+On an Uno (32 KB flash, 2 KB RAM), always set `PULSECOAP_MAX_MSG_SIZE`, `PULSECOAP_MAX_RESOURCES`, `PULSECOAP_MAX_OBSERVERS` and `PULSECOAP_MAX_TRANSACTIONS` to the smallest values your application can work with.
 
-**platformio.ini:**
+platformio.ini:
 ```ini
 [env:uno]
 platform  = atmelavr
@@ -1625,9 +1624,9 @@ lib_deps  = Ethernet
 
 ---
 
-### 11.4 Raspberry Pi Pico W — Arduino framework (WiFiUDP)
+### 11.4 Raspberry Pi Pico W: Arduino framework (WiFiUDP)
 
-The Pico W runs the Arduino framework via the `arduino-pico` core. The WiFi stack exposes a `WiFiUDP` class, so `ArduinoUdpTransport` applies directly.
+The Pico W runs the Arduino framework through the `arduino-pico` core. Its WiFi stack provides a `WiFiUDP` class, so `ArduinoUdpTransport` works as it is.
 
 ```cpp
 // platform: Raspberry Pi Pico W, arduino-pico core
@@ -1664,7 +1663,7 @@ void setup() {
 void loop() { server.poll(millis()); }
 ```
 
-**platformio.ini:**
+platformio.ini:
 ```ini
 [env:rpipicow]
 platform  = https://github.com/maxgerhardt/platform-raspberrypi.git
@@ -1676,9 +1675,9 @@ lib_deps  = PulseCoAP
 
 ---
 
-### 11.5 STM32 — bare-metal lwIP (LwIpUdpTransport)
+### 11.5 STM32: bare-metal lwIP (LwIpUdpTransport)
 
-Typical STM32F4/F7/H7 projects using CubeMX-generated lwIP with NO_SYS=1. The key loop pattern is: drive the netif input → call `sys_check_timeouts()` → call `poll()`.
+For STM32F4/F7/H7 projects using CubeMX-generated lwIP with NO_SYS=1. Each pass of the loop feeds the netif input, then calls `sys_check_timeouts()`, then `poll()`.
 
 ```cpp
 // platform: STM32F4xx / F7xx / H7xx, bare-metal lwIP (NO_SYS=1)
@@ -1716,7 +1715,7 @@ void app_loop() {
 }
 ```
 
-**lwIP lwipopts.h minimum settings:**
+Minimum settings in lwIP's lwipopts.h:
 ```c
 #define NO_SYS                  1
 #define LWIP_UDP                1
@@ -1727,9 +1726,9 @@ void app_loop() {
 
 ---
 
-### 11.6 ESP32 — ESP-IDF framework, bare-metal lwIP (LwIpUdpTransport)
+### 11.6 ESP32: ESP-IDF framework, bare-metal lwIP (LwIpUdpTransport)
 
-When using ESP-IDF directly (not the Arduino layer), the lwIP raw API is available via `lwip/udp.h`. `LwIpUdpTransport` plugs in without any changes.
+With plain ESP-IDF (no Arduino layer), the lwIP raw API is available through `lwip/udp.h`, and `LwIpUdpTransport` works unchanged.
 
 ```cpp
 // platform: ESP32, ESP-IDF framework (not Arduino)
@@ -1776,9 +1775,9 @@ extern "C" void app_main() {
 
 ---
 
-### 11.7 Zephyr RTOS — POSIX API (PosixUdpTransport)
+### 11.7 Zephyr RTOS: POSIX API (PosixUdpTransport)
 
-Zephyr's POSIX compatibility layer (`CONFIG_POSIX_API=y`) exposes BSD sockets, so `PosixUdpTransport` works without modification. The `_POSIX_VERSION` macro that gates the adapter header is defined by Zephyr's libc.
+Zephyr's POSIX compatibility layer (`CONFIG_POSIX_API=y`) provides BSD sockets, so `PosixUdpTransport` works unmodified. Zephyr's libc defines `_POSIX_VERSION`, which the adapter header checks for.
 
 ```cpp
 // platform: Zephyr RTOS (any board with CONFIG_POSIX_API=y)
@@ -1811,7 +1810,7 @@ int main() {
 }
 ```
 
-**prj.conf minimum:**
+Minimum prj.conf:
 ```
 CONFIG_NETWORKING=y
 CONFIG_NET_IPV4=y
@@ -1825,7 +1824,7 @@ CONFIG_MAIN_STACK_SIZE=4096
 
 ### 11.8 NuttX RTOS (PosixUdpTransport)
 
-NuttX provides a full POSIX socket layer. PulseCoAP uses `PosixUdpTransport` and the application structure mirrors a standard Linux program.
+NuttX has a full POSIX socket layer, so PulseCoAP uses `PosixUdpTransport` and the application looks like an ordinary Linux program.
 
 ```cpp
 // platform: NuttX (any supported board with network support)
@@ -1861,9 +1860,9 @@ extern "C" int pulsecoap_main(int argc, char* argv[]) {
 
 ---
 
-### 11.9 Linux / macOS — host tooling and gateways (PosixUdpTransport)
+### 11.9 Linux / macOS: host tooling and gateways (PosixUdpTransport)
 
-The POSIX adapter is the standard choice for any Linux-based CoAP gateway, border router, or host-side command-line tool.
+Use the POSIX adapter for Linux-based CoAP gateways, border routers and host-side command-line tools.
 
 ```cpp
 // platform: Linux, macOS — g++ -std=c++11
@@ -1913,7 +1912,7 @@ int main(int argc, char** argv) {
 }
 ```
 
-**IPv6 usage (same code, different Endpoint):**
+For IPv6 the code stays the same; only the Endpoint changes:
 ```cpp
 Endpoint srv6;
 srv6.isV6   = true;
@@ -1925,7 +1924,7 @@ client.get(srv6, "/resource", onResponse);
 
 ---
 
-### 11.10 Adapter–Board Quick Reference
+### 11.10 Adapter–board quick reference
 
 | Board / Target | Adapter | Transport header |
 |----------------|---------|-----------------|

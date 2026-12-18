@@ -1,4 +1,4 @@
-# Quick Start
+# Quick start
 
 ## Installation
 
@@ -15,13 +15,13 @@
   ...
 ```
 
-Alternatively, install from the Arduino Library Manager: search for **PulseCoAP**.
+You can also install it from the Arduino Library Manager by searching for PulseCoAP.
 
 ---
 
-## Step 1 — A simple server
+## Step 1: A simple server
 
-Expose a temperature reading as a CoAP resource. Any CoAP client (including `coap-client` from libcoap) can GET it.
+This sketch exposes a temperature reading as a CoAP resource. Any CoAP client can GET it, including `coap-client` from libcoap.
 
 ```cpp
 #include <WiFi.h>
@@ -65,13 +65,13 @@ coap-client -m get coap://<device-ip>/sensors/temp
 # → 24.5
 ```
 
-Or use the browser dashboard from [PulseCoAPGateway](https://github.com/pulsecoreengineering/PulseCoAPGateway).
+You can also use the browser dashboard from [PulseCoAPGateway](https://github.com/pulsecoreengineering/PulseCoAPGateway).
 
 ---
 
-## Step 2 — A simple client
+## Step 2: A simple client
 
-Poll the server every 5 seconds from a second device (or a POSIX host). Responses arrive in a callback — the main loop is never blocked.
+This one polls the server every 5 seconds from a second device or a POSIX host. Responses arrive in a callback, so the main loop never blocks.
 
 ```cpp
 #include <WiFi.h>
@@ -113,18 +113,15 @@ void loop() {
 }
 ```
 
-Key points:
-- The `TransactionPool` tracks the in-flight CON GET and retransmits it if the ACK is lost.
-- `onTemp` fires once when the response arrives. There is no blocking wait.
-- Adjust `kServer` to match the ESP32 running Step 1.
+The `TransactionPool` tracks the in-flight CON GET and retransmits it if the ACK is lost. `onTemp` fires once when the response arrives; nothing waits on it. Set `kServer` to the address of the ESP32 running Step 1.
 
 ---
 
-## Step 3 — Add Observe (live push)
+## Step 3: Add Observe (live push)
 
-Instead of polling, subscribe to the resource and have the server push every update automatically.
+Instead of polling, the client can subscribe to the resource once and let the server push each update.
 
-**Server side** — mark the resource observable and call `notify()` when the value changes:
+On the server, mark the resource observable and call `notify()` when the value changes:
 
 ```cpp
 // In setup():
@@ -142,7 +139,7 @@ if (millis() - lastNotify >= 5000) {
 }
 ```
 
-**Client side** — replace the polling loop with a single `observe()` call:
+On the client, replace the polling loop with one `observe()` call:
 
 ```cpp
 void onTempUpdate(const pulsecoap::ClientResponse& res, void* /*ctx*/) {
@@ -172,7 +169,7 @@ client.cancelObserve(kServer, "/sensors/temp");
 
 ## What's next
 
-- [Configuration](configuration.md) — tune buffer sizes, disable unused roles, enable block-wise or DTLS
-- [Transports & Platforms](transports.md) — lwIP, POSIX, DTLS, custom transport
-- [API Reference — Server](../api/server.md) / [Client](../api/client.md)
-- [Use Cases](../use-cases/overview.md) — deferred responses, URI templates, resource discovery
+- [Configuration](configuration.md): buffer sizes, dropping an unused role, enabling block-wise or DTLS
+- [Transports & platforms](transports.md): lwIP, POSIX, DTLS, writing your own transport
+- API reference: [Server](../api/server.md) and [Client](../api/client.md)
+- [Use cases](../use-cases/overview.md): deferred responses, URI templates, resource discovery

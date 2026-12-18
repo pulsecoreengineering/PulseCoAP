@@ -1,14 +1,14 @@
-# Observe — Live Push
+# Observe: live push
 
-Subscribe to multiple resources simultaneously. Each subscription has its own callback and can be cancelled independently (RFC 7641).
+This example subscribes to several resources at once (RFC 7641). Each subscription has its own callback, and you can cancel one without touching the others.
 
-**Features covered:** `client.observe()`, `cancelObserve()`, multiple simultaneous observations, server + client on one device (loopback).
+Features covered: `client.observe()`, `cancelObserve()`, multiple simultaneous observations, server + client on one device (loopback).
 
 ---
 
 ## What this builds
 
-Three observable resources — `/temp`, `/humidity`, `/uptime` — served from a single ESP32. A client on the same board subscribes to all three at once and receives independent push updates every few seconds. After 30 seconds, the temperature subscription is cancelled; humidity and uptime keep streaming.
+One ESP32 serves three observable resources: `/temp`, `/humidity` and `/uptime`. A client on the same board subscribes to all three and gets a push from each every few seconds. After 30 seconds it cancels the temperature subscription. Humidity and uptime keep coming.
 
 ---
 
@@ -155,17 +155,17 @@ client.observe(loopbackEp, "/humidity", onHumidity, nullptr);
 client.observe(loopbackEp, "/uptime",   onUptime,   nullptr);
 ```
 
-Each call sends a CON GET with `Observe: 0`. The registration is retransmitted automatically if no response arrives. Once the server ACKs, the callback fires for the initial value and again for every subsequent `notify()`.
+Each call sends a CON GET with `Observe: 0`, and the library retransmits it if no response arrives. Once the server ACKs, the callback fires with the initial value and then again on every `notify()`.
 
-Multiple resources on the same server each occupy their own pending slot and are tracked independently by `(server, path)`.
+Each resource on the same server takes its own pending slot. Subscriptions are tracked separately by `(server, path)`.
 
 ### The notification callback
 
 `onResponse` fires:
-1. Once with the initial value (the server's response to the subscribe request).
+1. Once with the initial value (the server's reply to the subscribe request).
 2. Once per `server.notify()` push.
 
-The `ClientResponse` is only valid during the callback — copy `res.payload` if you need it later.
+The `ClientResponse` is only valid inside the callback. Copy `res.payload` if you need it afterwards.
 
 ### Cancelling one subscription
 
@@ -173,7 +173,7 @@ The `ClientResponse` is only valid during the callback — copy `res.payload` if
 client.cancelObserve(loopbackEp, "/temp");
 ```
 
-Sends a GET with `Observe: 1` to deregister just `/temp`. The other two subscriptions continue unaffected. Returns `false` if no matching subscription is found.
+This sends a GET with `Observe: 1` to deregister `/temp` only. The other two subscriptions keep running. It returns `false` if there is no matching subscription.
 
 ### Server side: notifying all subscribers
 
@@ -181,23 +181,23 @@ Sends a GET with `Observe: 1` to deregister just `/temp`. The other two subscrip
 server.notify("/temp", (const uint8_t*)t, strlen(t));
 ```
 
-`notify()` pushes to every current subscriber of that path. It is safe to call even when there are zero observers — it silently does nothing in that case.
+`notify()` pushes to every current subscriber of that path. With zero observers it does nothing, so it is safe to call at any time.
 
 ---
 
 ## Splitting across two boards
 
-The sketch runs server and client on one ESP32 via loopback. To split:
+The sketch runs server and client on one ESP32 over loopback. To split them:
 
-1. Copy the **server block** (everything from `WiFiUDP serverUdp` through `server.begin()`) to a separate sketch and flash it onto Board A.
-2. In the **client sketch** on Board B, replace `loopbackEp` with Board A's actual IP:
+1. Copy the server code (everything from `WiFiUDP serverUdp` through `server.begin()`) into its own sketch and flash it to Board A.
+2. In the client sketch on Board B, replace `loopbackEp` with Board A's IP:
 
 ```cpp
 pulsecoap::Endpoint serverEp = {{192, 168, 1, 42}, 5683};
 client.observe(serverEp, "/temp", onTemp, nullptr);
 ```
 
-3. The client no longer needs `server.*` calls.
+3. Remove the `server.*` calls from the client sketch.
 
 ---
 

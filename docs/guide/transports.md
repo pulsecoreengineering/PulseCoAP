@@ -1,4 +1,4 @@
-# Transports & Platforms
+# Transports & platforms
 
 PulseCoAP never calls a socket API directly. All network I/O goes through the `Transport` abstract class:
 
@@ -11,16 +11,15 @@ public:
 };
 ```
 
-This seam lets the same `Server` and `Client` code run on any platform, in any test environment, without any changes.
+Because of this, the same `Server` and `Client` code runs on every supported platform and in tests without changes.
 
 ---
 
 ## ArduinoUdpTransport
 
-**File:** `PulseCoAPTransportArduinoUDP.h`  
-**Platforms:** ESP32, ESP8266, Arduino Uno/Mega + Ethernet shield, Arduino Nano 33, RP2040 (WiFi), any Arduino with a `UDP`-derived class
+Defined in `PulseCoAPTransportArduinoUDP.h`. It works on ESP32, ESP8266, Arduino Uno/Mega with an Ethernet shield, Arduino Nano 33, RP2040 (WiFi) and any Arduino with a `UDP`-derived class.
 
-Only compiled under the Arduino framework (`#ifdef ARDUINO`). Wraps a caller-owned `UDP&` instance — PulseCoAP never constructs the underlying UDP object, so you pick the stack.
+It is only compiled under the Arduino framework (`#ifdef ARDUINO`). It wraps a `UDP&` instance that you own. PulseCoAP never constructs the UDP object itself, so you choose the stack.
 
 ```cpp
 #include <WiFi.h>
@@ -43,16 +42,15 @@ EthernetUDP udp;
 pulsecoap::ArduinoUdpTransport transport(udp);
 ```
 
-**Note:** The Arduino `UDP` base class is currently IPv4 only. IPv6 requires the POSIX or lwIP transport.
+The Arduino `UDP` base class is IPv4 only for now. For IPv6, use the POSIX or lwIP transport.
 
 ---
 
 ## PosixUdpTransport
 
-**File:** `PulseCoAPTransportPosix.h`  
-**Platforms:** Linux, macOS, Raspberry Pi, POSIX-compliant RTOS (Zephyr + POSIX API, NuttX, RIOT)
+Defined in `PulseCoAPTransportPosix.h`. It works on Linux, macOS, Raspberry Pi and POSIX-compliant RTOSes (Zephyr with the POSIX API, NuttX, RIOT).
 
-Opens a non-blocking dual-stack UDP socket (`AF_INET6` with `IPV6_V6ONLY=0`) that handles both IPv4 and IPv6 in one socket. Falls back to `AF_INET` on kernels without IPv6.
+It opens one non-blocking dual-stack UDP socket (`AF_INET6` with `IPV6_V6ONLY=0`) that handles both IPv4 and IPv6. On kernels without IPv6 it falls back to `AF_INET`.
 
 ```cpp
 #include "PulseCoAPTransportPosix.h"
@@ -74,13 +72,13 @@ while (true) {
 }
 ```
 
-**Multicast** (for `Client::discover()`): call `joinMulticastGroup()` after `begin()`:
+For multicast, which `Client::discover()` needs, call `joinMulticastGroup()` after `begin()`:
 
 ```cpp
 transport.joinMulticastGroup("224.0.1.187");  // IANA CoAP all-nodes address
 ```
 
-**Build** (from the PulseCoAP repo root, no extra flags needed):
+To build from the PulseCoAP repo root (no extra flags needed):
 
 ```sh
 g++ -std=c++11 -Isrc \
@@ -94,10 +92,9 @@ g++ -std=c++11 -Isrc \
 
 ## LwIpUdpTransport
 
-**File:** `PulseCoAPTransportLwIP.h`  
-**Platforms:** Bare-metal lwIP 2.x targets (STM32 + CubeMX, ESP-IDF native, RP2040 with SDK lwIP, custom RTOS)
+Defined in `PulseCoAPTransportLwIP.h`. It works on bare-metal lwIP 2.x targets: STM32 with CubeMX, native ESP-IDF, RP2040 with the SDK's lwIP, or a custom RTOS.
 
-Auto-detected when `LWIP_RAW` is defined in the lwIP include path; or opt in explicitly with `-DPULSECOAP_TRANSPORT_LWIP=1`.
+It is picked up automatically when `LWIP_RAW` is defined in the lwIP include path. You can also turn it on explicitly with `-DPULSECOAP_TRANSPORT_LWIP=1`.
 
 ```cpp
 #include "PulseCoAPTransportLwIP.h"
@@ -107,9 +104,9 @@ LwIpUdpTransport transport;
 Server server(transport);
 ```
 
-**Threading model:** assumes cooperative single-threaded operation (`NO_SYS=1`) or an RTOS where lwIP and the application share one task. Call `sys_check_timeouts()` before `server.poll()` / `client.poll()`.
+The adapter assumes cooperative single-threaded operation (`NO_SYS=1`), or an RTOS where lwIP and the application share one task. Call `sys_check_timeouts()` before `server.poll()` / `client.poll()`.
 
-Incoming datagrams are enqueued in a fixed ring of `PULSECOAP_LWIP_RX_SLOTS` slots (default 4). If a burst fills the ring before `poll()` drains it, the oldest datagram is silently dropped — CoAP's retransmission layer recovers.
+Incoming datagrams go into a fixed ring of `PULSECOAP_LWIP_RX_SLOTS` slots (default 4). If a burst fills the ring before `poll()` drains it, the oldest datagram is dropped without warning, and CoAP's retransmission layer recovers from that.
 
 ```cpp
 // Raise the ring size if your loop can run slow:
@@ -117,19 +114,17 @@ Incoming datagrams are enqueued in a fixed ring of `PULSECOAP_LWIP_RX_SLOTS` slo
 #include "PulseCoAPTransportLwIP.h"
 ```
 
-**IPv6:** when lwIP is built with `LWIP_IPV6=1`, `LwIpUdpTransport` creates a dual-stack PCB and demaps incoming IPv4-mapped addresses — same semantics as the POSIX adapter.
+When lwIP is built with `LWIP_IPV6=1`, `LwIpUdpTransport` creates a dual-stack PCB and demaps incoming IPv4-mapped addresses, the same as the POSIX adapter.
 
 ---
 
 ## DtlsTransport
 
-**File:** `PulseCoAPTransportDTLS.h`  
-**Platforms:** ESP32 Arduino (ships mbedTLS), any platform with mbedTLS 2.x/3.x  
-**Requires:** `#define PULSECOAP_ENABLE_DTLS 1` before `#include <PulseCoAP.h>`
+Defined in `PulseCoAPTransportDTLS.h`. It works on ESP32 Arduino, which ships mbedTLS, and on any platform with mbedTLS 2.x/3.x. It needs `#define PULSECOAP_ENABLE_DTLS 1` before `#include <PulseCoAP.h>`.
 
-Wraps mbedTLS DTLS 1.2 (RFC 6347). PulseCoAP's own CoAP code stays zero-heap; the mbedTLS handshake itself allocates internally (ESP32 Arduino uses `CONFIG_MBEDTLS_DYNAMIC_BUFFER=y`).
+It wraps mbedTLS DTLS 1.2 (RFC 6347). PulseCoAP's own CoAP code still uses no heap, but the mbedTLS handshake allocates internally (ESP32 Arduino uses `CONFIG_MBEDTLS_DYNAMIC_BUFFER=y`).
 
-Only PSK (pre-shared key) is supported. Certificates (PKI) are not in scope for the current version.
+Only PSK (pre-shared key) is supported. The current version doesn't do certificates (PKI).
 
 ```cpp
 #define PULSECOAP_ENABLE_DTLS 1
@@ -158,9 +153,9 @@ pulsecoap::TransactionPool txPool;
 pulsecoap::Client client(clientTransport, txPool);
 ```
 
-> **Handshake timing:** the first request to a new server triggers a DTLS handshake. The request's response arrives only after the handshake completes — typically a few hundred milliseconds on a LAN. Subsequent requests to the same server reuse the session.
+The first request to a new server starts a DTLS handshake, and its response only arrives once the handshake finishes, usually a few hundred milliseconds on a LAN. Later requests to the same server reuse the session.
 
-See [Configuration](configuration.md) for DTLS-related macros (`PULSECOAP_DTLS_MAX_SESSIONS`, `PULSECOAP_DTLS_HANDSHAKE_TIMEOUT_MS`, etc.).
+The DTLS macros (`PULSECOAP_DTLS_MAX_SESSIONS`, `PULSECOAP_DTLS_HANDSHAKE_TIMEOUT_MS` and others) are in [Configuration](configuration.md).
 
 ---
 
@@ -193,11 +188,11 @@ public:
 };
 ```
 
-Rules:
-- `receive()` must be **non-blocking**. Poll-based: return 0 immediately when the queue is empty.
+A transport has to follow these rules:
+- `receive()` must not block. Return 0 at once when nothing is queued.
 - `send()` is fire-and-forget at the transport level. CoAP's `TransactionPool` handles loss through retransmission.
-- `begin()` is called once. `receive()` and `send()` may be called multiple times per `poll()` tick.
-- Thread safety is the caller's responsibility. If multiple tasks share a transport, protect it with a mutex.
+- `begin()` is called once. `receive()` and `send()` may be called several times per `poll()` tick.
+- Thread safety is up to you. If several tasks share a transport, guard it with a mutex.
 
 ---
 

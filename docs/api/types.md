@@ -1,4 +1,4 @@
-# Types & Constants
+# Types & constants
 
 ```cpp
 #include <PulseCoAP.h>
@@ -18,13 +18,13 @@ struct Endpoint {
 };
 ```
 
-Identifies a UDP remote address + port.
+A remote UDP address and port.
 
-When `isV6 == false` (the default), the IPv4 address is in `ip[4]`. All existing code that uses `ep.ip[0]…ip[3]` works unchanged.
+When `isV6 == false` (the default), the IPv4 address is in `ip[4]`, and code that reads `ep.ip[0]…ip[3]` works as before.
 
-When `isV6 == true`, the IPv6 address is in `v6[16]` and `ip[4]` is ignored. Transport adapters that open a dual-stack socket automatically demap incoming IPv4-mapped addresses (`::ffff:a.b.c.d`) — callers always see plain IPv4 for IPv4 peers.
+When `isV6 == true`, the IPv6 address is in `v6[16]` and `ip[4]` is ignored. Transport adapters that open a dual-stack socket demap incoming IPv4-mapped addresses (`::ffff:a.b.c.d`), so callers always see plain IPv4 for IPv4 peers.
 
-**Common usage:**
+Typical use:
 
 ```cpp
 // IPv4 device at 192.168.1.42, standard CoAP port
@@ -89,9 +89,9 @@ enum class Code : uint8_t {
 };
 ```
 
-The numeric value encodes class and detail: `(class << 5) | detail`. The traditional dotted notation (e.g. "2.05") maps directly.
+The numeric value encodes class and detail as `(class << 5) | detail`, so it maps directly to the usual dotted form such as "2.05".
 
-Helper functions:
+Helpers:
 
 ```cpp
 uint8_t codeClass(uint8_t code);    // returns 0, 2, 4, or 5
@@ -99,7 +99,7 @@ uint8_t codeDetail(uint8_t code);   // returns the detail nibble
 bool isMethodCode(Code code);       // true for Get/Post/Put/Delete/Fetch/Patch/IPatch
 ```
 
-**Setting a response code in a handler:**
+Setting a response code in a handler:
 
 ```cpp
 void handleTemp(const Request& /*req*/, Response& res, void*) {
@@ -152,7 +152,7 @@ enum class MessageType : uint8_t {
 };
 ```
 
-You rarely need this directly — `Server` and `Client` handle message types internally. It is exposed on `Message` for advanced use (e.g. inspecting `req.message->type()` in a handler).
+You rarely need this, because `Server` and `Client` handle message types internally. It is exposed on `Message` for cases such as checking `req.message->type()` in a handler.
 
 ---
 
@@ -174,7 +174,7 @@ Selected option numbers from RFC 7252 §12.2, RFC 7641, and RFC 7959:
 | `OptionNumber::Block2` | 23 | RFC 7959 block-wise response |
 | `OptionNumber::Block1` | 27 | RFC 7959 block-wise request |
 
-Access options from inside a handler via `req.message->option(OptionNumber::...)`.
+Read options inside a handler with `req.message->option(OptionNumber::...)`.
 
 ---
 
@@ -185,4 +185,4 @@ constexpr uint32_t kObserveRegister   = 0;   // Observe option value to subscrib
 constexpr uint32_t kObserveDeregister = 1;   // Observe option value to unsubscribe
 ```
 
-Set automatically by `Client::observe()` and `Client::cancelObserve()`. Exposed for advanced use (e.g. reading the Observe value from `req.message` in a handler).
+`Client::observe()` and `Client::cancelObserve()` set these for you. They are exposed for cases such as reading the Observe value from `req.message` in a handler.

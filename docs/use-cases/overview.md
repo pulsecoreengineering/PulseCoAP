@@ -1,16 +1,16 @@
-# Use Cases
+# Use cases
 
-These examples cover real-world embedded patterns. Each one is self-contained and designed to be adapted directly to a project.
+Each example below is a complete sketch built around one common embedded pattern.
 
 ## Which example to read first?
 
-| If you want to see… | Read |
+| To see | Read |
 |---|---|
-| Observable resource + writable resource + Gateway integration | [Sensor + LED Dashboard](sensor-dashboard.md) |
-| Multiple simultaneous subscriptions, independent cancellation | [Observe — Live Push](observe.md) |
-| Handler ACKs immediately, replies later after slow work | [Deferred Response](deferred.md) |
-| One handler covering `/sensors/0`, `/sensors/1`, … | [URI Templates](uri-templates.md) |
-| Client discovering servers + resources on the LAN | [Resource Discovery](discovery.md) |
+| Observable resource + writable resource + Gateway integration | [Sensor + LED dashboard](sensor-dashboard.md) |
+| Multiple simultaneous subscriptions, independent cancellation | [Observe: live push](observe.md) |
+| Handler ACKs immediately, replies later after slow work | [Deferred response](deferred.md) |
+| One handler covering `/sensors/0`, `/sensors/1`, … | [URI templates](uri-templates.md) |
+| Client discovering servers + resources on the LAN | [Resource discovery](discovery.md) |
 
 ## PulseCoAP features by example
 
@@ -33,7 +33,7 @@ These examples cover real-world embedded patterns. Each one is self-contained an
 
 ### Observable resource
 
-Mark a resource observable at registration. Call `notify()` any time the value changes.
+Mark the resource observable when you register it, then call `notify()` whenever the value changes.
 
 ```cpp
 server.addResource("/sensors/temp", MethodGet, handleTemp,
@@ -46,7 +46,7 @@ server.notify("/sensors/temp",
 
 ### Writable resource
 
-Accept both GET and PUT on the same path. Read `req.payload()` in the handler.
+Register GET and PUT on the same path and read `req.payload()` in the handler.
 
 ```cpp
 server.addResource("/actuators/led",
@@ -67,7 +67,7 @@ void handleLed(const Request& req, Response& res, void*) {
 
 ### CON notification for dead-peer detection
 
-Send a CON notification periodically. If a subscriber never ACKs after `PULSECOAP_MAX_RETRANSMIT` retries, it is automatically removed from the observer list.
+Send a CON notification every so often. A subscriber that still hasn't ACKed after `PULSECOAP_MAX_RETRANSMIT` retries is dropped from the observer list.
 
 ```cpp
 // Every 60 seconds send a CON notify to clean up stale subscriptions:
@@ -80,7 +80,7 @@ server.notify("/sensors/temp", buf, len,
 
 ### Pass context through to a handler
 
-Use `userContext` to avoid globals when multiple instances of the same handler serve different resources.
+When one handler serves several resources, pass per-resource data through `userContext` instead of using globals.
 
 ```cpp
 struct Channel { uint8_t pin; const char* name; };

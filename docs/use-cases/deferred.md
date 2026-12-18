@@ -1,20 +1,20 @@
-# Deferred Response
+# Deferred response
 
-A handler ACKs a CON request immediately and sends the real response later, after slow work completes (RFC 7252 §5.2.2).
+The handler ACKs a CON request straight away and sends the real response later, once the slow work is done (RFC 7252 §5.2.2).
 
-**Features covered:** `res.deferred`, `req.deferHandle`, `server.respond()`, `client.setTimeoutHandler()`.
+Features covered: `res.deferred`, `req.deferHandle`, `server.respond()`, `client.setTimeoutHandler()`.
 
 ---
 
 ## The problem
 
-Some handlers cannot respond immediately:
+Some handlers can't answer right away:
 
-- I2C sensor that takes 50–200 ms to settle
-- Flash read or database lookup
-- Waiting for a lock or a radio to become idle
+- an I2C sensor that takes 50–200 ms to settle
+- a flash read or database lookup
+- waiting for a lock, or for a radio to go idle
 
-If the handler blocks, the CoAP server stalls: no other requests are processed and the `loop()` watchdog can fire. Worse, the client retransmits the CON packet repeatedly because it never saw an ACK.
+If the handler blocks, the CoAP server stalls. No other requests get processed and the `loop()` watchdog can fire. The client also keeps retransmitting the CON packet, because it never saw an ACK.
 
 ---
 
@@ -33,7 +33,7 @@ Client                           Server
   │── ACK ────────────────────────>│
 ```
 
-The client gets an empty ACK right away — it stops retransmitting. The real payload arrives in a separate CON message when the work is done.
+The client gets an empty ACK right away, so it stops retransmitting. The real payload arrives in a separate CON message when the work is done.
 
 ---
 
@@ -118,7 +118,7 @@ void loop() {
 
 ### Setting up the defer
 
-Inside the handler, set `res.deferred = true` and save `req.deferHandle`:
+In the handler, set `res.deferred = true` and save `req.deferHandle`:
 
 ```cpp
 void handleSlowSensor(const pulsecoap::Request& req,
@@ -130,11 +130,11 @@ void handleSlowSensor(const pulsecoap::Request& req,
 }
 ```
 
-The server reads `res.deferred` after the handler returns and sends an empty ACK to the client immediately. The handler itself must return quickly — do not block here.
+After the handler returns, the server sees `res.deferred` and sends the client an empty ACK immediately. The handler still has to return quickly. Don't block in it.
 
 ### Sending the deferred response
 
-When the work is done, call `server.respond()`:
+When the work is finished, call `server.respond()`:
 
 ```cpp
 server.respond(pending.handle,
@@ -143,16 +143,16 @@ server.respond(pending.handle,
                pulsecoap::ContentFormat::TextPlain);
 ```
 
-- **`handle`** — the `DeferHandle` saved from `req.deferHandle`. Pass it once; `respond()` invalidates it.
-- **`code`** — any valid response code (`Code::Content`, `Code::Changed`, `Code::InternalServerError`, etc.).
-- **Payload** — C-string overload or `(uint8_t*, size_t)`.
-- **`contentFormat`** — defaults to `ContentFormat::TextPlain`.
+- `handle` is the `DeferHandle` saved from `req.deferHandle`. Pass it once: `respond()` invalidates it.
+- `code` is any valid response code (`Code::Content`, `Code::Changed`, `Code::InternalServerError` and so on).
+- The payload is either a C string or `(uint8_t*, size_t)`, depending on the overload.
+- `contentFormat` defaults to `ContentFormat::TextPlain`.
 
 `respond()` returns `false` if the handle is invalid or already consumed.
 
 ### Guard against concurrent requests
 
-A second request while the first is still pending should be rejected immediately:
+If a second request arrives while the first is still pending, reject it straight away:
 
 ```cpp
 if (pending.active) {
@@ -161,7 +161,7 @@ if (pending.active) {
 }
 ```
 
-For more than one concurrent deferred request, keep an array of `PendingWork` structs up to `PULSECOAP_MAX_DEFERRED` (default 4).
+To handle more than one deferred request at a time, keep an array of `PendingWork` structs, up to `PULSECOAP_MAX_DEFERRED` (default 4).
 
 ### Multiple simultaneous deferred requests
 
@@ -169,7 +169,7 @@ For more than one concurrent deferred request, keep an array of `PendingWork` st
 #define PULSECOAP_MAX_DEFERRED 4
 ```
 
-The server allocates `PULSECOAP_MAX_DEFERRED` deferred slots. Each `DeferHandle` occupies one slot until `server.respond()` consumes it. Track handles in an array:
+The server has `PULSECOAP_MAX_DEFERRED` deferred slots. Each `DeferHandle` holds one slot until `server.respond()` consumes it. Keep the handles in an array:
 
 ```cpp
 struct PendingWork {
@@ -190,7 +190,7 @@ coap-client -m get coap://192.168.1.42/sensors/slow
 # Output appears ~2 seconds after the command — that is the deferred response.
 ```
 
-The client waits silently after the initial ACK. The response arrives as a separate CON message retransmitted until the client ACKs it.
+After the initial ACK the client just waits. The response comes as a separate CON message, which the server retransmits until the client ACKs it.
 
 ---
 
@@ -201,7 +201,7 @@ using DeferHandle = uint8_t;
 static constexpr DeferHandle kInvalidDeferHandle = 0xFF;
 ```
 
-Check against `kInvalidDeferHandle` before calling `respond()` if you are unsure whether a slot is active:
+If you aren't sure a slot is still active, compare against `kInvalidDeferHandle` before calling `respond()`:
 
 ```cpp
 if (pending.handle != pulsecoap::kInvalidDeferHandle) {
