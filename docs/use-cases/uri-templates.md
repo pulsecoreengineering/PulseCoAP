@@ -1,8 +1,8 @@
-# URI Templates
+# URI templates
 
-One handler serves `/sensors/0`, `/sensors/1`, `/sensors/2`, and any other ID — without registering each path individually.
+One handler serves `/sensors/0`, `/sensors/1`, `/sensors/2` and any other ID, with a single registration.
 
-**Features covered:** URI template (`:param`), `req.pathParam()`, exact path priority, server + client loopback.
+Features covered: URI template (`:param`), `req.pathParam()`, exact path priority, server + client loopback.
 
 ---
 
@@ -16,7 +16,7 @@ server.addResource("/sensors/2", MethodGet, handleSensor2);
 // ... and so on for every ID, pin, channel, or device
 ```
 
-This uses one resource slot per path and forces you to duplicate handler code.
+That costs one resource slot per path, and the handler code gets duplicated.
 
 ---
 
@@ -27,7 +27,7 @@ This uses one resource slot per path and forces you to duplicate handler code.
 server.addResource("/sensors/:id", pulsecoap::MethodGet, handleSensor);
 ```
 
-Inside the handler, `req.pathParam("id")` returns the matched segment as a C-string:
+In the handler, `req.pathParam("id")` returns the matched segment as a C string:
 
 ```cpp
 // Request: GET /sensors/42
@@ -150,7 +150,7 @@ void loop() {
 
 ### Template syntax
 
-A `:name` segment in a path matches any single path segment:
+A `:name` segment matches exactly one path segment:
 
 | Registered path | Incoming request | `pathParam("id")` |
 |---|---|---|
@@ -162,7 +162,7 @@ A `:name` segment in a path matches any single path segment:
 
 ### Exact paths take priority
 
-If both `/sensors/special` and `/sensors/:id` are registered, a request for `/sensors/special` matches the exact path — the template is never invoked:
+If both `/sensors/special` and `/sensors/:id` are registered, a request for `/sensors/special` goes to the exact path and the template handler is not called:
 
 ```cpp
 server.addResource("/sensors/special", MethodGet, handleSpecial);
@@ -174,7 +174,7 @@ server.addResource("/sensors/:id",     MethodGet, handleSensor);
 
 ### Validating the matched value
 
-`pathParam()` returns a pointer into PulseCoAP's internal buffer — valid only during the handler call. Parse it immediately:
+`pathParam()` returns a pointer into PulseCoAP's internal buffer, which is only valid during the handler call. Parse it right away:
 
 ```cpp
 const char* idStr = req.pathParam("id");
@@ -189,7 +189,7 @@ if (id < 0 || id >= kMax) {
 
 ### Using `userContext` instead of a global lookup
 
-For hardware-mapped channels, pass context through `addResource()`:
+For channels mapped to hardware, you can pass context through `addResource()` instead:
 
 ```cpp
 struct Channel { uint8_t pin; const char* name; };
@@ -207,7 +207,7 @@ void handleChannel(const Request& /*req*/, Response& res, void* ctx) {
 }
 ```
 
-For a small fixed set this avoids the template parsing entirely.
+For a small fixed set of paths this skips template parsing altogether.
 
 ---
 

@@ -1,8 +1,8 @@
-# Sensor + LED Dashboard
+# Sensor + LED dashboard
 
-Observable temperature resource, writable LED resource, and an HTTP gateway that bridges CoAP to a browser dashboard.
+An ESP32 serves an observable temperature resource and a writable LED resource. A small HTTP gateway bridges CoAP to a browser dashboard.
 
-**Features covered:** observable resource + `notify()`, writable resource (PUT), Gateway integration.
+Features covered: observable resource + `notify()`, writable resource (PUT), Gateway integration.
 
 ---
 
@@ -122,7 +122,7 @@ server.addResource("/sensors/temp",
                    handleTemp, nullptr, /*observable=*/true);
 ```
 
-Setting `observable = true` allows clients to subscribe. Every call to `notify()` pushes the new value to all current subscribers without them polling.
+With `observable = true`, clients can subscribe. Each `notify()` call pushes the new value to every current subscriber, so they don't have to poll.
 
 ### Writable LED
 
@@ -132,7 +132,7 @@ server.addResource("/actuators/led",
                    handleLed);
 ```
 
-A single handler covers both methods. Check `req.method` inside to branch:
+One handler covers both methods. Branch on `req.method`:
 
 ```cpp
 if (req.method == pulsecoap::Code::Put) { /* write */ }
@@ -146,11 +146,11 @@ else { /* read */ }
 server.notify("/sensors/temp", buf);
 ```
 
-`notify()` does nothing if there are no observers — safe to call unconditionally. Use `server.observerCount()` to skip the reading if nothing is subscribed yet.
+`notify()` does nothing when there are no observers, so you can call it unconditionally. To skip the reading while nobody is subscribed, check `server.observerCount()` first.
 
 ### CON notify for dead-peer detection
 
-Send a Confirmable notification periodically. Any observer that never ACKs after `PULSECOAP_MAX_RETRANSMIT` retries is silently removed:
+Send a Confirmable notification every so often. An observer that still hasn't ACKed after `PULSECOAP_MAX_RETRANSMIT` retries is removed without any error:
 
 ```cpp
 static uint32_t lastCon = 0;
@@ -165,7 +165,7 @@ server.notify("/sensors/temp", buf, strlen(buf),
 
 ## Gateway integration
 
-A Node.js process (or any CoAP client library) can bridge the observable resource to HTTP:
+A Node.js process, or anything else with a CoAP client library, can bridge the observable resource to HTTP:
 
 ```js
 const coap = require('coap');
@@ -196,13 +196,13 @@ http.createServer((req, res) => {
 }).listen(3000);
 ```
 
-The browser polls `/` (or a WebSocket) and gets fresh values without ever touching UDP.
+The browser polls `/` (or uses a WebSocket) and never has to speak UDP.
 
 ---
 
 ## Testing without a gateway
 
-Use `coap-client` (libcoap) from a PC on the same LAN:
+From a PC on the same LAN, use `coap-client` from libcoap:
 
 ```sh
 # Read temperature

@@ -1,8 +1,8 @@
-# Resource Discovery
+# Resource discovery
 
-A client asks the server what resources it exposes before sending any data requests. Works both unicast (known server IP) and multicast (find all CoAP servers on the LAN).
+Before requesting any data, the client asks the server which resources it has. This works over unicast, when you know the server's IP, and over multicast, to find every CoAP server on the LAN.
 
-**Features covered:** `/.well-known/core` auto-registration, `setResourceType()`, `client.get()` unicast discovery, `client.discover()` multicast, server + client loopback.
+Features covered: `/.well-known/core` auto-registration, `setResourceType()`, `client.get()` unicast discovery, `client.discover()` multicast, server + client loopback.
 
 ---
 
@@ -121,7 +121,7 @@ void loop() {
 }
 ```
 
-**Expected Serial output:**
+Expected Serial output:
 
 ```
 /.well-known/core response:
@@ -135,14 +135,13 @@ void loop() {
 
 ## `/.well-known/core` auto-registration
 
-`server.begin()` automatically registers `/.well-known/core` using the RFC 6690 CoRE Link Format. You do not add it manually. The response lists every resource registered via `addResource()`:
+`server.begin()` registers `/.well-known/core` for you, in the RFC 6690 CoRE Link Format, so don't add it yourself. The response lists every resource registered with `addResource()`:
 
 ```
 </temp>;obs;rt="temperature",</humidity>;obs;rt="humidity",</uptime>
 ```
 
-- **`obs`** — present when `observable = true` was passed to `addResource()`.
-- **`rt="..."`** — present after `server.setResourceType(path, rt)`.
+`obs` appears when `observable = true` was passed to `addResource()`. `rt="..."` appears once you call `server.setResourceType(path, rt)`.
 
 ### Adding resource types
 
@@ -150,13 +149,13 @@ void loop() {
 server.setResourceType("/temp", "temperature");
 ```
 
-Call after `addResource()`, before the first `poll()`. The pointer is stored by reference — pass a string literal or a static buffer. The `rt=` value appears in the discovery response as `rt="temperature"`.
+Call it after `addResource()` and before the first `poll()`. The library keeps the pointer and doesn't copy the string, so pass a string literal or a static buffer. The `rt=` value shows up in the discovery response as `rt="temperature"`.
 
 ---
 
 ## Multicast discovery (LAN scan)
 
-To find all PulseCoAP servers on the local network without knowing their IPs, use `client.discover()`:
+To find PulseCoAP servers on the local network without knowing their IPs, use `client.discover()`:
 
 ```cpp
 void onFound(const pulsecoap::Endpoint& ep,
@@ -170,17 +169,17 @@ void onFound(const pulsecoap::Endpoint& ep,
 client.discover(onFound);
 ```
 
-`discover()` sends a NON GET for `/.well-known/core` to the IANA all-CoAP-nodes multicast address `224.0.1.187:5683`. Every server on the LAN that has joined the group responds unicast; `onFound` fires once per responder.
+`discover()` sends a NON GET for `/.well-known/core` to the IANA all-CoAP-nodes multicast address `224.0.1.187:5683`. Each server on the LAN that has joined the group answers over unicast, and `onFound` fires once per responder.
 
-The slot stays open for `PULSECOAP_DISCOVER_TIMEOUT_MS` (default 5 000 ms), then frees automatically.
+The slot stays open for `PULSECOAP_DISCOVER_TIMEOUT_MS` (default 5 000 ms) and then frees itself.
 
-**POSIX / Linux:** join the multicast group after `begin()`:
+On POSIX / Linux, join the multicast group after `begin()`:
 
 ```cpp
 transport.joinMulticastGroup("224.0.1.187");
 ```
 
-**ESP32 with WiFiUDP:** the WiFi stack joins automatically.
+On ESP32 with WiFiUDP, the WiFi stack joins automatically.
 
 ### Custom multicast endpoint (IPv6)
 
