@@ -187,7 +187,7 @@ On ESP32 with WiFiUDP, the WiFi stack joins automatically.
 pulsecoap::Endpoint ff02;
 ff02.isV6 = true;
 ff02.port = 5683;
-// FF02::FD — CoAP all-nodes site-local
+// FF02::FD: All CoAP Nodes, link-local scope
 const uint8_t ff02fd[16] = {0xFF,0x02,0,0,0,0,0,0,0,0,0,0,0,0,0,0xFD};
 memcpy(ff02.v6, ff02fd, 16);
 

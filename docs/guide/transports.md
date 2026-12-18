@@ -130,27 +130,32 @@ Only PSK (pre-shared key) is supported. The current version doesn't do certifica
 #define PULSECOAP_ENABLE_DTLS 1
 #include <PulseCoAP.h>
 
-// ── Server side ──────────────────────────────────────────────────────────────
-WiFiUDP udp;
-pulsecoap::DtlsTransport transport(udp);
-pulsecoap::Server server(transport);
-
-// Register a PSK: identity (ASCII) + secret (raw bytes)
+// Both sides use the same PSK: identity (ASCII) + secret (raw bytes)
 const uint8_t psk[] = {0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08,
                         0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F, 0x10};
-transport.addPsk("sensor-node-01", psk, sizeof(psk));
+
+// ── Server sketch ────────────────────────────────────────────────────────────
+WiFiUDP udp;
+pulsecoap::DtlsTransport transport(udp, /*server=*/true);
+pulsecoap::Server server(transport);
 
 void setup() {
+    // ... connect WiFi ...
+    transport.addPsk("sensor-node-01", psk, sizeof(psk));  // before begin()
     server.begin(5684);  // standard CoAPs port
 }
 
-// ── Client side ──────────────────────────────────────────────────────────────
+// ── Client sketch (another device) ───────────────────────────────────────────
 WiFiUDP clientUdp;
-pulsecoap::DtlsTransport clientTransport(clientUdp);
-clientTransport.setClientPsk("sensor-node-01", psk, sizeof(psk));
-
+pulsecoap::DtlsTransport clientTransport(clientUdp);  // client mode is the default
 pulsecoap::TransactionPool txPool;
 pulsecoap::Client client(clientTransport, txPool);
+
+void setup() {
+    // ... connect WiFi ...
+    clientTransport.addPsk("sensor-node-01", psk, sizeof(psk));  // must match the server
+    client.begin();
+}
 ```
 
 The first request to a new server starts a DTLS handshake, and its response only arrives once the handshake finishes, usually a few hundred milliseconds on a LAN. Later requests to the same server reuse the session.

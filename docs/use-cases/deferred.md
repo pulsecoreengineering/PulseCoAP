@@ -161,7 +161,7 @@ if (pending.active) {
 }
 ```
 
-To handle more than one deferred request at a time, keep an array of `PendingWork` structs, up to `PULSECOAP_MAX_DEFERRED` (default 4).
+To handle more than one deferred request at a time, keep an array of `PendingWork` structs, up to `PULSECOAP_MAX_DEFERRED` (default 2, raised to 4 below).
 
 ### Multiple simultaneous deferred requests
 

@@ -1,6 +1,6 @@
 # PulseCoAP API reference
 
-Version 1.1.0. Covers RFC 7252 (CoAP), RFC 7641 (Observe), RFC 7959 (block-wise transfer), RFC 6690 (CoRE Link Format), RFC 6347 (DTLS), RFC 7252 §9 (CoAPs) and RFC 7252 §8 (multicast discovery).
+Version 1.2.0. Covers RFC 7252 (CoAP), RFC 7641 (Observe), RFC 7959 (block-wise transfer), RFC 6690 (CoRE Link Format), RFC 6347 (DTLS), RFC 7252 §9 (CoAPs) and RFC 7252 §8 (multicast discovery).
 
 ---
 
