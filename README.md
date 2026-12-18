@@ -1,8 +1,8 @@
 # PulseCoAP
 
-CoAP (RFC 7252) client and server for embedded devices. No dynamic allocation — not "mostly static" with a few hidden mallocs, genuinely none. Every buffer is a fixed array sized at compile time, so you know exactly how much RAM you're spending before the first byte is sent.
+PulseCoAP is a CoAP (RFC 7252) client and server for embedded devices. It does no dynamic allocation at all, not even a few hidden mallocs. Every buffer is a fixed array sized at compile time, so you know how much RAM it uses before the first byte goes out.
 
-Works on anything from an Arduino Uno (2 KB RAM) to an ESP32 to a Raspberry Pi. Same API everywhere; only the transport header changes.
+It runs on an Arduino Uno (2 KB RAM), an ESP32 or a Raspberry Pi with the same API. Only the transport header changes.
 
 ```sh
 # No device required — hit a real CoAP server from your laptop:
@@ -22,7 +22,7 @@ g++ -std=c++11 -Isrc examples/PosixClient/PosixClient.cpp src/PulseCoAP*.cpp -o 
 | `PulseCoAPTransportPosix.h` | Linux, macOS, Raspberry Pi, Zephyr, NuttX, RIOT |
 | `PulseCoAPTransportDTLS.h` | ESP32 + Arduino with mbedTLS (DTLS 1.2 / CoAPs) |
 
-## Quick Start
+## Quick start
 
 ### Server (ESP32)
 
@@ -98,7 +98,7 @@ void loop() {
 
 ### Observe (push notifications)
 
-Instead of polling, the server pushes updates to whoever subscribed:
+The server pushes each new value to every subscriber, so the client doesn't have to poll:
 
 ```cpp
 // Client side — fires on the initial value and every notify() after that
@@ -127,35 +127,35 @@ client.get(ep, "/sensors/temp", onResponse);
 while (true) { client.poll(nowMs()); usleep(1000); }
 ```
 
-See [`examples/`](examples) for complete working projects for each board family.
+[`examples/`](examples) has a complete project for each board family.
 
 ## What's included
 
-**Full RFC 7252 codec** — header, 0–8 byte token, delta+length option encoding (both extended-byte cases), payload marker. Strict rejection of malformed input; no silent truncation.
+The codec implements all of RFC 7252 framing: header, 0–8 byte token, delta and length option encoding (including both extended-byte cases) and the payload marker. Malformed input is rejected, and nothing is silently truncated.
 
-**Reliable delivery** — the `TransactionPool` retransmits Confirmable messages using the RFC 7252 §4.8 backoff-plus-jitter schedule and calls a timeout handler after `MAX_RETRANSMIT` failures. Jitter is real (not faked), so multiple devices don't all retry in sync.
+For reliable delivery, the `TransactionPool` retransmits Confirmable messages on the RFC 7252 §4.8 backoff-plus-jitter schedule and calls a timeout handler after `MAX_RETRANSMIT` failures. The jitter is random, so several devices that lose the same packet don't all retry at the same moment.
 
-**Observe (RFC 7641)** — register a resource as observable and call `server.notify()` to push to all subscribers. CON-mode notifications prune dead peers after repeated failures; RST frames deregister immediately.
+Observe (RFC 7641) lets clients subscribe to a resource. Register the resource as observable and call `server.notify()` to push to all subscribers. In CON mode, a peer that fails repeatedly is dropped. An RST frame removes the subscriber at once.
 
-**Block-wise transfer (RFC 7959)** — opt in with `PULSECOAP_ENABLE_BLOCKWISE=1`. Large GET responses are fragmented automatically; large PUT/POST uploads are reassembled before the handler is called. All into fixed buffers, no heap.
+Block-wise transfer (RFC 7959) is off by default. Turn it on with `PULSECOAP_ENABLE_BLOCKWISE=1`. Large GET responses are split into blocks automatically, and large PUT/POST uploads are reassembled before your handler runs. Both use fixed buffers, not the heap.
 
-**URI templates** — `addResource("/sensors/:id", ...)` matches any single path segment. `req.pathParam("id")` gives you the value. Exact paths still take priority and have no extra overhead.
+A URI template such as `addResource("/sensors/:id", ...)` matches any single path segment, and `req.pathParam("id")` returns its value. Exact paths still win over templates and cost nothing extra.
 
-**Multiple simultaneous Observe subscriptions** — the client tracks each `(server, path)` pair independently. `cancelObserve(server, path)` cancels one without touching the others on the same server.
+The client can hold several Observe subscriptions at once. It tracks each `(server, path)` pair on its own, and `cancelObserve(server, path)` cancels one without touching the others on the same server.
 
-**Resource discovery** (`/.well-known/core`, RFC 6690) — auto-registered at `begin()`. Returns CoRE Link Format with `;obs` on observable resources and optional `;rt="..."` if you set it.
+Resource discovery (`/.well-known/core`, RFC 6690) is registered automatically at `begin()`. It returns CoRE Link Format, with `;obs` on observable resources and `;rt="..."` if you set a resource type.
 
-**Deferred responses** (RFC 7252 §5.2.2) — for handlers that need to wait on I2C, a slow sensor, etc. Set `res.deferred = true`, save the handle, send the response later with `server.respond()`. An empty ACK goes out immediately so the client stops retransmitting.
+Deferred responses (RFC 7252 §5.2.2) are for handlers that have to wait on I2C, a slow sensor and so on. Set `res.deferred = true`, save the handle and send the response later with `server.respond()`. An empty ACK goes out straight away so the client stops retransmitting.
 
-**Multicast resource discovery** (RFC 7252 §8) — `client.discover()` sends a NON GET to `224.0.1.187:5683`. Every PulseCoAP server on the LAN responds unicast and fires your `DiscoverHandler`. Slots expire automatically after `PULSECOAP_DISCOVER_TIMEOUT_MS`.
+For multicast discovery (RFC 7252 §8), `client.discover()` sends a NON GET to `224.0.1.187:5683`. Every PulseCoAP server on the LAN answers by unicast, and each answer fires your `DiscoverHandler`. Discovery slots expire after `PULSECOAP_DISCOVER_TIMEOUT_MS`.
 
-**DTLS 1.2 / CoAPs** (RFC 6347) — pre-shared key auth, non-blocking handshake, server-side DTLS cookies. Built on the ESP32 Arduino core's mbedTLS; no extra libraries or sdkconfig changes. Enable with `PULSECOAP_ENABLE_DTLS=1`. (Note: mbedTLS session state itself uses the heap — that's mbedTLS's constraint, not ours.)
+DTLS 1.2 / CoAPs (RFC 6347) uses pre-shared keys, a non-blocking handshake and server-side DTLS cookies. It is built on the mbedTLS that ships with the ESP32 Arduino core, so you need no extra libraries or sdkconfig changes. Enable it with `PULSECOAP_ENABLE_DTLS=1`. mbedTLS keeps its own session state on the heap. PulseCoAP can't change that.
 
-**IPv6** — `Endpoint` has both `ip[4]` and `v6[16]` with an `isV6` flag. Existing code that only uses `ep.ip[]` still compiles and runs fine.
+For IPv6, `Endpoint` has both `ip[4]` and `v6[16]`, plus an `isV6` flag. Code that only uses `ep.ip[]` still compiles and works.
 
 ## Configuration
 
-All buffer sizes and timing constants are in [`src/PulseCoAPConfig.h`](src/PulseCoAPConfig.h). Override them with a `#define` before your first `#include`:
+Buffer sizes and timing constants live in [`src/PulseCoAPConfig.h`](src/PulseCoAPConfig.h). Override any of them with a `#define` before your first `#include`:
 
 ```cpp
 #define PULSECOAP_MAX_MSG_SIZE       512  // default 256
@@ -165,7 +165,7 @@ All buffer sizes and timing constants are in [`src/PulseCoAPConfig.h`](src/Pulse
 #include <PulseCoAP.h>
 ```
 
-On an Uno or Mega, shrink the defaults or you'll run out of RAM fast:
+On an Uno or Mega, shrink the defaults or you'll run out of RAM:
 
 ```cpp
 #define PULSECOAP_MAX_MSG_SIZE      128
@@ -175,17 +175,17 @@ On an Uno or Mega, shrink the defaults or you'll run out of RAM fast:
 #include <PulseCoAP.h>
 ```
 
-Every constant is documented in [`src/PulseCoAPConfig.h`](src/PulseCoAPConfig.h) with its default value and what it controls. [`API.md`](API.md) has the full list.
+[`src/PulseCoAPConfig.h`](src/PulseCoAPConfig.h) documents each constant with its default and what it controls. [`API.md`](API.md) has the full list.
 
 ## Testing
 
-No Arduino toolchain needed — all suites compile and run on a host `g++` or `clang++`:
+The tests don't need an Arduino toolchain. Every suite builds and runs with a host `g++` or `clang++`:
 
 ```sh
 PULSECOAP_SRC=src bash test/run_tests.sh
 ```
 
-437 checks across 8 suites. DTLS is covered by the Arduino examples (mbedTLS isn't available on the host):
+There are 437 checks in 8 suites. DTLS isn't tested on the host because mbedTLS isn't available there. The Arduino examples cover it:
 
 | Suite | Checks | What it covers |
 |-------|--------|----------------|
@@ -198,20 +198,20 @@ PULSECOAP_SRC=src bash test/run_tests.sh
 | `test_posix_transport` | 50* | Real OS loopback sockets, GET, Observe, IPv6 |
 | `test_multicast_discover` | 41† | Slot management, expiry, handler dispatch, loopback |
 
-\*IPv6 tests skip gracefully if the host kernel has no IPv6.  
-†Multicast loopback test skips if `IP_ADD_MEMBERSHIP` is unavailable.
+\*The IPv6 tests are skipped if the host kernel has no IPv6.  
+†The multicast loopback test is skipped if `IP_ADD_MEMBERSHIP` is unavailable.
 
 ## Gateway
 
-If you need to expose CoAP devices to a web app or dashboard, take a look at
+To reach CoAP devices from a web app or dashboard, use
 [PulseCoAPGateway](https://github.com/pulsecoreengineering/PulseCoAPGateway).
 It's a separate POSIX-only library that proxies HTTP/1.1 to CoAP and streams
-device notifications as Server-Sent Events. PulseCoAP is its only dependency.
+device notifications as Server-Sent Events. Its only dependency is PulseCoAP.
 
-## API Reference
+## API reference
 
-[`API.md`](API.md) covers every class, method, enum, struct, and config macro with examples for each board family.
+[`API.md`](API.md) documents the classes, methods, enums, structs and config macros, with examples for each board family.
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE).
