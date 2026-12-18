@@ -89,6 +89,52 @@ Sends a GET request. `onResponse` fires once when the response arrives.
 
 Returns `false` if no pending slot is free (`PULSECOAP_MAX_TRANSACTIONS`).
 
+With `PULSECOAP_ENABLE_BLOCKWISE=1`, a Block2 response is reassembled in a `PULSECOAP_BLOCK2_MAX_BODY` buffer before `onResponse` fires. For larger bodies use `getBlockwise()`.
+
+---
+
+### getBlockwise()
+
+Requires `PULSECOAP_ENABLE_BLOCKWISE=1`.
+
+```cpp
+struct ClientBlock {
+    Code           code;          // always 2.xx
+    uint32_t       num;           // Block2 NUM: 0, 1, 2, ...
+    uint32_t       offset;        // byte offset of `data` within the full body
+    const uint8_t* data;          // valid only during the callback
+    size_t         length;
+    bool           more;          // false on the last block
+    ContentFormat  contentFormat;
+};
+
+using BlockHandler = bool (*)(const ClientBlock& block, void* userContext);
+
+bool getBlockwise(const Endpoint& server, const char* path,
+                  BlockHandler onBlock, ResponseHandler onComplete,
+                  void* userContext = nullptr);
+```
+
+Sends a Confirmable GET and hands each Block2 block to `onBlock` as it arrives, in order and without duplicates. Nothing is reassembled, so a body of any size (a firmware image, for example) can be fetched with one datagram of RAM. The next block is requested only after `onBlock` returns, so a slow flash write can run inside the callback.
+
+- Return `true` from `onBlock` to fetch the next block, `false` to stop the transfer.
+- `onComplete` (may be `nullptr`) fires once: after the last block, with `payload == nullptr` and `payloadLength` set to the total bytes delivered; or on a non-2.xx response such as 4.04, with the server's code and diagnostic payload (no `onBlock` call for it). It does not fire after `onBlock` returns `false`.
+- A response that is not block-wise arrives as one block with `more == false`.
+- The first request asks for `PULSECOAP_BLOCK_SZX`-sized blocks (RFC 7959 §2.4); the server may pick a smaller size.
+- A lost request ends in the `TimeoutHandler`, as for `get()`.
+
+```cpp
+bool onBlock(const ClientBlock& b, void*) {
+    return flashWrite(FW_PARTITION + b.offset, b.data, b.length);
+}
+
+void onDone(const ClientResponse& r, void*) {
+    printf("done: code %u, %u bytes\n", (unsigned)r.code, (unsigned)r.payloadLength);
+}
+
+client.getBlockwise(srv, "/ota/firmware", onBlock, onDone);
+```
+
 ---
 
 ### put()
